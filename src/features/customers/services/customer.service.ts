@@ -336,6 +336,11 @@ export async function createCustomer(
         phone_verified:
           true,
 
+        // A customer created through the Member registration flow
+        // must always be treated as a T&M Member.
+        customer_type:
+          "member",
+
         last_login_at:
           new Date().toISOString(),
 

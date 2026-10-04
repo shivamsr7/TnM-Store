@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -131,9 +132,58 @@ function normalizePhone(
  */
 
 async function fetchCustomer(
-  phone: string
+  phone: string,
+  authUserId?: string | null
 ): Promise<Customer | null> {
 
+  /*
+   * AUTHENTICATED USER = AUTHORITATIVE CUSTOMER
+   *
+   * Never resolve an authenticated customer by phone first.
+   * A phone number can exist on an old Guest row and on the
+   * current Member row. auth_user_id uniquely identifies the
+   * currently authenticated customer.
+   */
+  if (authUserId) {
+
+    const {
+      data,
+      error,
+    } = await supabase
+      .from("customers")
+      .select("*")
+      .eq(
+        "auth_user_id",
+        authUserId
+      )
+      .is(
+        "deleted_at",
+        null
+      )
+      .maybeSingle();
+
+    if (error) {
+
+      console.error(
+        "[T&M AUTH] Customer lookup by auth_user_id failed:",
+        error
+      );
+
+      throw error;
+
+    }
+
+    if (data) {
+
+      return data as Customer;
+
+    }
+
+  }
+
+  /*
+   * Legacy fallback only.
+   */
   const normalizedPhone =
     normalizePhone(
       phone
@@ -184,6 +234,13 @@ export function AuthProvider({
     loading,
     setLoading,
   ] = useState(true);
+
+  /*
+   * Prevent an older async customer lookup from overwriting
+   * a newer authenticated session/customer state.
+   */
+  const customerLoadSequence =
+    useRef(0);
 
 
   /*
@@ -261,6 +318,7 @@ export function AuthProvider({
   async function loadCustomerFromSession(
     session: {
       user: {
+        id?: string | null;
         phone?: string | null;
       };
     } | null
@@ -299,13 +357,25 @@ export function AuthProvider({
     }
 
 
+    const requestId =
+      ++customerLoadSequence.current;
+
     try {
 
       const customerData =
         await fetchCustomer(
-          phone
+          phone,
+          session.user.id
         );
 
+      if (
+        requestId !==
+        customerLoadSequence.current
+      ) {
+
+        return null;
+
+      }
 
       setCustomer(
         customerData
@@ -339,7 +409,14 @@ export function AuthProvider({
         error
       );
 
-      setCustomer(null);
+      if (
+        requestId ===
+        customerLoadSequence.current
+      ) {
+
+        setCustomer(null);
+
+      }
 
       return null;
 
@@ -425,6 +502,8 @@ export function AuthProvider({
 
       return await loadCustomerFromSession({
         user: {
+          id:
+            data.user.id,
           phone:
             data.user.phone,
         },
@@ -694,47 +773,57 @@ export function AuthProvider({
 
     try {
 
-      let resolvedPhone = normalizePhone(phone);
+      const {
+        data,
+        error,
+      } = await supabase.auth.getUser();
 
-      if (!resolvedPhone) {
+      if (error || !data.user) {
 
-        const {
-          data,
-          error,
-        } = await supabase.auth.getUser();
-
-        if (error || !data.user) {
-
-          setCustomer(null);
-          localStorage.removeItem("tnm_customer");
-          return null;
-
-        }
-
-        resolvedPhone = normalizePhone(data.user.phone);
-
-      }
-
-      if (!resolvedPhone) {
+        setCustomer(null);
+        localStorage.removeItem(
+          "tnm_customer"
+        );
 
         return null;
 
       }
 
-      const customerData = await fetchCustomer(resolvedPhone);
+      const authenticatedPhone =
+        normalizePhone(
+          data.user.phone
+        );
 
-      setCustomer(customerData);
+      const resolvedPhone =
+        normalizePhone(
+          phone
+        ) ||
+        authenticatedPhone;
+
+      const customerData =
+        await fetchCustomer(
+          resolvedPhone,
+          data.user.id
+        );
+
+      setCustomer(
+        customerData
+      );
 
       if (customerData) {
 
         localStorage.setItem(
           "tnm_customer",
-          JSON.stringify(customerData)
+          JSON.stringify(
+            customerData
+          )
         );
 
       } else {
 
-        localStorage.removeItem("tnm_customer");
+        localStorage.removeItem(
+          "tnm_customer"
+        );
 
       }
 
@@ -752,6 +841,7 @@ export function AuthProvider({
     }
 
   }
+
 
 
   /*

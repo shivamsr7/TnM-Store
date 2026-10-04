@@ -303,6 +303,34 @@ export default function MainLayout() {
     const currentCustomer =
       customer;
 
+    /*
+     * Birthday rewards are only relevant when the customer's
+     * DOB month matches the current calendar month.
+     *
+     * DOB is stored as YYYY-MM-DD, so compare the month
+     * directly to avoid timezone-related date shifts.
+     */
+    const dateOfBirth =
+      currentCustomer.date_of_birth ?? "";
+
+    const dobMonth =
+      /^\d{4}-(\d{2})-\d{2}$/.exec(dateOfBirth)?.[1];
+
+    const currentMonth =
+      String(new Date().getMonth() + 1).padStart(2, "0");
+
+    const isBirthdayMonth =
+      !!dobMonth &&
+      dobMonth === currentMonth;
+
+    /*
+     * Do not call the birthday-coupon RPC when the DOB is
+     * missing or the birthday is not in the current month.
+     */
+    if (!isBirthdayMonth) {
+      return;
+    }
+
 
     if (
       birthdayCouponAttemptedForCustomer.current ===
@@ -350,7 +378,8 @@ export default function MainLayout() {
 
         const profileComplete =
           !!currentCustomer.email?.trim() &&
-          !!currentCustomer.date_of_birth;
+          !!currentCustomer.date_of_birth &&
+          isBirthdayMonth;
 
 
         if (!profileComplete) {

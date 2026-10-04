@@ -21,11 +21,6 @@ import { supabase } from "@/shared/lib/supabase";
 
 import { useAuth } from "@/features/Auth/context/AuthContext";
 
-import {
-  getOrCreateBirthdayCoupon,
-} from "@/features/coupons/services/birthdayCoupon.service";
-
-
 const DAILY_PROMPT_KEY =
   "tnm_profile_completion_prompt_date";
 
@@ -751,50 +746,14 @@ export default function ProfileCompletionModal({
 
 
       /*
-       * Profile completion is saved first. If the customer is
-       * currently in their birthday month, the secure generator
-       * returns their existing birthday coupon or creates it.
+       * IMPORTANT:
+       * Birthday rewards are NOT generated or shown during
+       * first-time profile completion.
        *
-       * Showing the reward here means a customer who just added
-       * their DOB gets the same premium birthday experience as
-       * a returning customer on refresh.
+       * MainLayout handles birthday rewards separately for
+       * already-completed profiles whose DOB is in the
+       * current calendar month.
        */
-      try {
-
-        const coupon =
-          await getOrCreateBirthdayCoupon(
-            currentCustomer.id
-          );
-
-        if (coupon) {
-
-          setBirthdayReward(
-            coupon as BirthdayCouponForModal
-          );
-
-          setCopied(false);
-
-          localStorage.setItem(
-            BIRTHDAY_PROMPT_KEY,
-            getTodayKey()
-          );
-
-          localStorage.setItem(
-            DAILY_PROMPT_KEY,
-            getTodayKey()
-          );
-
-          return;
-        }
-
-      } catch (birthdayError) {
-
-        console.error(
-          "Birthday coupon preparation after profile save failed:",
-          birthdayError
-        );
-
-      }
 
 
       toast.success(

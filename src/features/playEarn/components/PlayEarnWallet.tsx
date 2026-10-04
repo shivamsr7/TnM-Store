@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import {
   playEarnWalletService,
@@ -73,11 +73,38 @@ export default function PlayEarnWallet() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState("");
 
+  /*
+   * Prevent multiple wallet-loading requests from running at the
+   * same time.
+   *
+   * The Play & Earn wallet is created on the first getWallet() call.
+   * If the initial effect and another refresh/event call getWallet()
+   * before the first request finishes, both requests can see that
+   * the wallet does not exist and both can attempt the INSERT.
+   *
+   * That produces:
+   *   duplicate key value violates unique constraint
+   *   "play_earn_wallets_customer_unique"
+   *
+   * We keep the in-flight promise here so every caller shares the
+   * same request until it finishes.
+   */
+  const walletLoadPromiseRef = useRef<Promise<void> | null>(null);
+
   const loadWallet = useCallback(
     async (options?: { silent?: boolean }) => {
+      /*
+       * If another wallet request is already running, do not start
+       * a second one. This is critical for first-time wallet creation.
+       */
+      if (walletLoadPromiseRef.current) {
+        return walletLoadPromiseRef.current;
+      }
+
       const silent = options?.silent ?? false;
 
-      try {
+      const request = (async () => {
+        try {
         if (silent) {
           setRefreshing(true);
         } else {
@@ -149,13 +176,24 @@ export default function PlayEarnWallet() {
               : "Unable to load Play & Earn Wallet"
           );
         }
-      } finally {
-        if (silent) {
-          setRefreshing(false);
-        } else {
-          setLoading(false);
+        } finally {
+          if (silent) {
+            setRefreshing(false);
+          } else {
+            setLoading(false);
+          }
+
+          /*
+           * Allow the next refresh only after this request has
+           * completely finished.
+           */
+          walletLoadPromiseRef.current = null;
         }
-      }
+      })();
+
+      walletLoadPromiseRef.current = request;
+
+      return request;
     },
     []
   );

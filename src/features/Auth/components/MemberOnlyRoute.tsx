@@ -1,12 +1,21 @@
 
 
 import {
+  useEffect,
+  useState,
+} from "react";
+
+import {
   useAuth,
 } from "@/features/Auth/context/AuthContext";
 
 import {
   useAuthDialog,
 } from "@/features/Auth/context/AuthDialogContext";
+
+import {
+  supabase,
+} from "@/shared/lib/supabase";
 
 import {
   Gift,
@@ -34,19 +43,137 @@ export default function MemberOnlyRoute({
     openAuth,
   } = useAuthDialog();
 
+  const [
+    membershipLoading,
+    setMembershipLoading,
+  ] = useState(true);
 
-  /*
-   * =========================================================
-   * AUTHENTICATION LOADING
-   * =========================================================
-   *
-   * Do not redirect while AuthContext is still restoring
-   * the existing customer session.
-   *
-   * =========================================================
-   */
+  const [
+    isMember,
+    setIsMember,
+  ] = useState(false);
 
-  if (loading) {
+  useEffect(() => {
+
+    let cancelled = false;
+
+    async function resolveMembership() {
+
+      if (loading) {
+        return;
+      }
+
+      /*
+       * The AuthContext customer can be a cached UI value.
+       * Play & Earn must use the authenticated Supabase user
+       * as the source of truth.
+       */
+      const {
+        data: userData,
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (cancelled) {
+        return;
+      }
+
+      if (
+        userError ||
+        !userData?.user
+      ) {
+
+        setIsMember(false);
+        setMembershipLoading(false);
+
+        return;
+
+      }
+
+      const authUserId =
+        userData.user.id;
+
+      const {
+        data: memberCustomer,
+        error: customerError,
+      } = await supabase
+        .from("customers")
+        .select(
+          "id, auth_user_id, customer_type, status, deleted_at"
+        )
+        .eq(
+          "auth_user_id",
+          authUserId
+        )
+        .is(
+          "deleted_at",
+          null
+        )
+        .maybeSingle();
+
+      if (cancelled) {
+        return;
+      }
+
+      if (customerError) {
+
+        console.error(
+          "[T&M PLAY & EARN] Authoritative member lookup failed:",
+          customerError
+        );
+
+        setIsMember(false);
+        setMembershipLoading(false);
+
+        return;
+
+      }
+
+      const member =
+        memberCustomer?.customer_type === "member" &&
+        memberCustomer?.status !== "inactive";
+
+      console.log(
+        "[T&M PLAY & EARN] Authoritative membership check:",
+        {
+          authUserId,
+          customerId:
+            memberCustomer?.id ?? null,
+          customerType:
+            memberCustomer?.customer_type ?? null,
+          status:
+            memberCustomer?.status ?? null,
+          isMember:
+            member,
+          cachedCustomerType:
+            customer?.customer_type ?? null,
+          cachedCustomerId:
+            customer?.id ?? null,
+        }
+      );
+
+      setIsMember(member);
+      setMembershipLoading(false);
+
+    }
+
+    void resolveMembership();
+
+    return () => {
+
+      cancelled = true;
+
+    };
+
+  }, [
+    loading,
+    customer?.id,
+  ]);
+
+
+  if (
+    loading ||
+    membershipLoading
+  ) {
 
     return (
 
@@ -80,42 +207,6 @@ export default function MemberOnlyRoute({
   }
 
 
-  /*
-   * =========================================================
-   * NOT AUTHENTICATED
-   * =========================================================
-   *
-   * Do not expose the game page to logged-out users.
-   *
-   * We show the member gate instead of silently redirecting,
-   * so the customer understands why access is restricted.
-   *
-   * =========================================================
-   */
-
-  if (!customer) {
-
-    return (
-
-      <MemberGate
-        onLogin={openAuth}
-      />
-
-    );
-
-  }
-
-
-  /*
-   * =========================================================
-   * MEMBER CHECK
-   * =========================================================
-   */
-
-  const isMember =
-    customer.customer_type === "member";
-
-
   if (!isMember) {
 
     return (
@@ -128,12 +219,6 @@ export default function MemberOnlyRoute({
 
   }
 
-
-  /*
-   * =========================================================
-   * MEMBER
-   * =========================================================
-   */
 
   return <>{children}</>;
 

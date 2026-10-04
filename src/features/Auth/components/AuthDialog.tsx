@@ -147,6 +147,12 @@ export default function AuthDialog({
 
 
   const [
+    creatingAccount,
+    setCreatingAccount,
+  ] = useState(false);
+
+
+  const [
     fullName,
     setFullName,
   ] = useState("");
@@ -318,6 +324,11 @@ export default function AuthDialog({
     );
 
 
+    setCreatingAccount(
+      false
+    );
+
+
     setAuthSuccess(
       false
     );
@@ -359,6 +370,11 @@ export default function AuthDialog({
 
 
     setVerifyingOtp(
+      false
+    );
+
+
+    setCreatingAccount(
       false
     );
 
@@ -637,7 +653,18 @@ export default function AuthDialog({
 
       /*
        * =====================================================
-       * EXISTING MEMBER
+       * EXISTING CUSTOMER
+       * =====================================================
+       *
+       * AuthContext now resolves customers by the authenticated
+       * Supabase user. Therefore a Guest customer can have a
+       * populated auth_user_id and still be a Guest.
+       *
+       * IMPORTANT:
+       * Do NOT use "!customer.auth_user_id" to decide whether
+       * Guest → Member is required.
+       *
+       * The authoritative membership field is customer_type.
        * =====================================================
        */
 
@@ -645,21 +672,168 @@ export default function AuthDialog({
         customer
       ) {
 
+        /*
+         * -----------------------------------------------------
+         * EXISTING GUEST → MEMBER
+         * -----------------------------------------------------
+         */
+
+        if (
+          customer.customer_type === "guest"
+        ) {
+
+          try {
+
+            console.log(
+              "[T&M AUTH] Authenticated Guest detected. Upgrading to Member:",
+              {
+                customerId:
+                  customer.id,
+                authUserId:
+                  customer.auth_user_id,
+                customerType:
+                  customer.customer_type,
+              }
+            );
+
+            const memberCustomer =
+              await upgradeGuestToMember(
+                normalizedPhone
+              );
+
+            /*
+             * The RPC changes the customer row in Supabase.
+             * Refresh AuthContext so every protected route,
+             * including Play & Earn, sees the new Member state.
+             */
+            let upgradedCustomer =
+              await refreshCustomer(
+                normalizedPhone
+              );
+
+            /*
+             * If the database update succeeded but the immediate
+             * AuthContext refresh has not resolved yet, use the
+             * RPC result as the local fallback.
+             */
+            if (
+              !upgradedCustomer
+            ) {
+
+              upgradedCustomer = {
+                ...customer,
+                id:
+                  memberCustomer.customer_id ||
+                  customer.id,
+                auth_user_id:
+                  memberCustomer.auth_user_id ||
+                  customer.auth_user_id ||
+                  null,
+                customer_type:
+                  memberCustomer.customer_type ||
+                  "member",
+                phone_verified:
+                  Boolean(
+                    memberCustomer.phone_verified ??
+                    customer.phone_verified
+                  ),
+              };
+
+            }
+
+            console.log(
+              "[T&M AUTH] Guest → Member upgrade complete:",
+              {
+                customerId:
+                  upgradedCustomer?.id,
+                customerType:
+                  upgradedCustomer?.customer_type,
+                authUserId:
+                  upgradedCustomer?.auth_user_id,
+              }
+            );
+
+            /*
+             * Never allow the UI to continue with a Guest object
+             * after the upgrade RPC has succeeded.
+             */
+            if (
+              upgradedCustomer?.customer_type !==
+              "member"
+            ) {
+
+              throw new Error(
+                "Member upgrade completed, but the customer is still not marked as a Member. Please try again."
+              );
+
+            }
+
+            setSuccessMessage(
+              "Welcome to T&M Family ✨"
+            );
+
+            setAuthSuccess(
+              true
+            );
+
+            onAuthSuccess?.(
+              upgradedCustomer
+            );
+
+            return;
+
+          } catch (
+            guestUpgradeError: any
+          ) {
+
+            console.error(
+              "[T&M AUTH] Authenticated Guest → Member upgrade failed:",
+              guestUpgradeError
+            );
+
+            const guestUpgradeMessage =
+              guestUpgradeError instanceof Error
+                ? guestUpgradeError.message
+                : String(
+                    guestUpgradeError?.message ??
+                    guestUpgradeError ??
+                    ""
+                  );
+
+            /*
+             * This is an authenticated existing customer.
+             * Never fall through to createCustomer(), because that
+             * can create a duplicate customer/auth_user_id.
+             */
+            toast.error(
+              guestUpgradeMessage ||
+              "Unable to activate your T&M Member account. Please try again."
+            );
+
+            return;
+
+          }
+
+        }
+
+        /*
+         * -----------------------------------------------------
+         * EXISTING MEMBER
+         * -----------------------------------------------------
+         */
+
         setSuccessMessage(
           "Welcome back to T&M Family ✨"
         );
 
-
         setAuthSuccess(
           true
         );
-
 
         onAuthSuccess?.(
           customer
         );
 
-
         return;
 
       }
@@ -667,153 +841,11 @@ export default function AuthDialog({
 
       /*
        * =====================================================
-       * EXISTING GUEST → MEMBER
+       * NO EXISTING CUSTOMER
        * =====================================================
        *
-       * IMPORTANT:
-       * loginWithPhone() cannot see a Guest because the Guest
-       * row has no auth_user_id.
-       *
-       * Therefore the Guest → Member RPC is the authoritative
-       * lookup after OTP verification.
-       *
-       * We ONLY continue to the new-member profile when the RPC
-       * explicitly says that no Guest customer exists.
-       *
-       * Any other RPC/database error MUST stop the flow.
-       * It must never fall through to createCustomer(), because
-       * that can produce a duplicate auth_user_id.
-       * =====================================================
-       */
-
-      try {
-
-        const memberCustomer =
-          await upgradeGuestToMember(
-            normalizedPhone
-          );
-
-
-        let upgradedCustomer =
-          await refreshCustomer(
-            normalizedPhone
-          );
-
-
-        if (
-          !upgradedCustomer
-        ) {
-
-          upgradedCustomer =
-            memberCustomer;
-
-        }
-
-
-        if (
-          upgradedCustomer
-        ) {
-
-          setSuccessMessage(
-            "Welcome to T&M Family ✨"
-          );
-
-
-          setAuthSuccess(
-            true
-          );
-
-
-          onAuthSuccess?.(
-            upgradedCustomer
-          );
-
-
-          return;
-
-        }
-
-
-        /*
-         * The RPC succeeded but AuthContext could not immediately
-         * resolve the customer. Use the RPC response rather than
-         * creating another customer.
-         */
-
-        setSuccessMessage(
-          "Welcome to T&M Family ✨"
-        );
-
-
-        setAuthSuccess(
-          true
-        );
-
-
-        onAuthSuccess?.(
-          memberCustomer
-        );
-
-
-        return;
-
-      } catch (
-        guestUpgradeError: any
-      ) {
-
-        const guestUpgradeMessage =
-          guestUpgradeError instanceof Error
-            ? guestUpgradeError.message
-            : String(
-                guestUpgradeError?.message ??
-                guestUpgradeError ??
-                ""
-              );
-
-
-        /*
-         * ONLY this specific condition means there is no existing
-         * customer and a new Member profile is required.
-         */
-        const noGuestCustomer =
-          guestUpgradeMessage
-            .toLowerCase()
-            .includes(
-              "no active customer record was found"
-            );
-
-
-        if (
-          !noGuestCustomer
-        ) {
-
-          console.error(
-            "[T&M AUTH] Guest → Member upgrade failed. Stopping before createCustomer():",
-            guestUpgradeError
-          );
-
-
-          toast.error(
-            guestUpgradeMessage ||
-            "Unable to activate your T&M Member account. Please try again."
-          );
-
-
-          return;
-
-        }
-
-
-        console.log(
-          "[T&M AUTH] No existing Guest customer. Continuing with new member registration."
-        );
-
-      }
-
-
-      /*
-       * =====================================================
-       * NEW CUSTOMER
+       * The Supabase Auth session is valid, but no customer row
+       * is linked to it yet. Continue to the normal profile flow.
        * =====================================================
        */
 
@@ -877,6 +909,17 @@ export default function AuthDialog({
    */
 
   async function handleCreateAccount() {
+
+    if (
+      creatingAccount ||
+      !isProfileValid
+    ) {
+      return;
+    }
+
+    setCreatingAccount(
+      true
+    );
 
     try {
 
@@ -1037,6 +1080,12 @@ export default function AuthDialog({
 
       toast.error(
         "Unable to create account. Please try again."
+      );
+
+    } finally {
+
+      setCreatingAccount(
+        false
       );
 
     }
@@ -2093,7 +2142,8 @@ export default function AuthDialog({
                     type="button"
 
                     disabled={
-                      !isProfileValid
+                      !isProfileValid ||
+                      creatingAccount
                     }
 
                     onClick={
@@ -2117,7 +2167,17 @@ export default function AuthDialog({
                     `}
                   >
 
-                    Create Account
+                    {creatingAccount ? (
+                      <span className="flex items-center justify-center gap-2">
+                        <Loader2
+                          size={16}
+                          className="animate-spin"
+                        />
+                        Creating Account...
+                      </span>
+                    ) : (
+                      "Create Account"
+                    )}
 
                   </button>
 
