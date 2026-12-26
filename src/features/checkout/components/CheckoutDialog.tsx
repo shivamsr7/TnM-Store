@@ -1949,6 +1949,93 @@ export default function CheckoutDialog({
       : 0;
 
 
+  /*
+   * =========================================================
+   * ADMIN-CONFIGURED SHIPPING SLABS
+   * =========================================================
+   *
+   * The finalized checkout quote remains the source of truth.
+   * This lookup is used for the customer-facing shipping amount
+   * stored with the delivery information before finalization.
+   * =========================================================
+   */
+
+  const {
+    data: checkoutShippingSettings,
+  } = useQuery({
+
+    queryKey: [
+      "checkout-shipping-settings",
+    ],
+
+    queryFn: async () => {
+
+      const {
+        data,
+        error,
+      } = await supabase
+        .from("store_settings")
+        .select("shipping_charge_slabs, shipping_charge")
+        .limit(1)
+        .maybeSingle();
+
+      if (error) {
+        throw error;
+      }
+
+      return {
+        shippingChargeSlabs:
+          Array.isArray(data?.shipping_charge_slabs)
+            ? data.shipping_charge_slabs
+            : [],
+        shippingCharge:
+          Number(data?.shipping_charge ?? 0),
+      };
+
+    },
+
+    staleTime: 5 * 60 * 1000,
+
+    enabled: open,
+
+  });
+
+
+  const matchedCheckoutShippingSlab =
+    (checkoutShippingSettings?.shippingChargeSlabs ?? [])
+      .filter((slab: any) => {
+        const min = Number(slab?.min ?? 0);
+        const max =
+          slab?.max === null ||
+          slab?.max === undefined ||
+          slab?.max === ""
+            ? null
+            : Number(slab.max);
+
+        return (
+          subtotal >= min &&
+          (max === null || subtotal <= max)
+        );
+      })
+      .sort(
+        (a: any, b: any) =>
+          Number(b?.min ?? 0) -
+          Number(a?.min ?? 0)
+      )[0];
+
+
+  const configuredCustomerShipping =
+    matchedCheckoutShippingSlab
+      ? Math.max(
+          Number(matchedCheckoutShippingSlab.charge ?? 0) || 0,
+          0
+        )
+      : Math.max(
+          Number(checkoutShippingSettings?.shippingCharge ?? 0) || 0,
+          0
+        );
+
+
   const addressStepTotal =
     Math.max(
       subtotal - discount,
@@ -4198,21 +4285,19 @@ export default function CheckoutDialog({
 
           /*
            * =================================================
-           * FULL SHIPROCKET RATE
+           * ADMIN-CONFIGURED CUSTOMER SHIPPING
            * =================================================
            *
-           * No ₹59 / ₹79 customer pricing rule anymore.
-           *
-           * If free shipping is unlocked, the customer pays
-           * ₹0, but the secure quote still retains the real
-           * Shiprocket rate.
+           * Apply the configured shipping slab to the customer.
+           * The secure quote continues to retain the real
+           * Shiprocket rate for server-side order calculation.
            * =================================================
            */
 
           const customerShipping =
             freeShippingUnlocked
               ? 0
-              : quoteRate;
+              : configuredCustomerShipping;
 
 
           setShippingCharge(

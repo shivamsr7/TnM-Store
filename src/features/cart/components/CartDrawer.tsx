@@ -484,7 +484,7 @@ export default function CartDrawer() {
         )
 
         .select(
-          "free_shipping_threshold, free_gift_threshold, shipping_charge"
+          "free_shipping_threshold, free_gift_threshold, shipping_charge, shipping_charge_slabs"
         )
 
         .single();
@@ -505,6 +505,56 @@ export default function CartDrawer() {
       5 * 60 * 1000,
 
   });
+
+
+  /*
+   * =========================================================
+   * ADMIN-CONFIGURED CART SHIPPING CHARGE
+   * =========================================================
+   *
+   * Use the same Admin-configured slabs as checkout when
+   * estimating the value of a free-shipping coupon.
+   * =========================================================
+   */
+
+  const shippingSlabs = Array.isArray(
+    storeSettings?.shipping_charge_slabs
+  )
+    ? storeSettings.shipping_charge_slabs
+    : [];
+
+  const matchedShippingSlab =
+    shippingSlabs
+      .filter((slab: any) => {
+        const min = Number(slab?.min ?? 0);
+        const max =
+          slab?.max === null ||
+          slab?.max === undefined ||
+          slab?.max === ""
+            ? null
+            : Number(slab.max);
+
+        return (
+          total >= min &&
+          (max === null || total <= max)
+        );
+      })
+      .sort(
+        (a: any, b: any) =>
+          Number(b?.min ?? 0) -
+          Number(a?.min ?? 0)
+      )[0];
+
+  const cartShippingCharge =
+    matchedShippingSlab
+      ? Math.max(
+          Number(matchedShippingSlab.charge ?? 0) || 0,
+          0
+        )
+      : Math.max(
+          Number(storeSettings?.shipping_charge ?? 0) || 0,
+          0
+        );
 
 
   /*
@@ -1429,10 +1479,7 @@ export default function CartDrawer() {
 
                 const shippingSaving =
                   result.freeShipping
-                    ? Number(
-                        storeSettings?.shipping_charge ??
-                        0
-                      )
+                    ? cartShippingCharge
                     : 0;
 
                 const estimatedSaving =

@@ -6,7 +6,6 @@ import {
   createClient,
 } from "https://esm.sh/@supabase/supabase-js@2";
 
-
 const corsHeaders = {
 
   "Access-Control-Allow-Origin":
@@ -19,7 +18,6 @@ const corsHeaders = {
     "POST, OPTIONS",
 
 };
-
 
 function jsonResponse(
   body: unknown,
@@ -49,7 +47,6 @@ function jsonResponse(
 
 }
 
-
 serve(async (req) => {
 
   if (
@@ -67,7 +64,6 @@ serve(async (req) => {
 
   }
 
-
   try {
 
     /*
@@ -80,7 +76,6 @@ serve(async (req) => {
       req.headers.get(
         "Authorization"
       );
-
 
     if (
       !authorization?.startsWith(
@@ -101,30 +96,25 @@ serve(async (req) => {
 
     }
 
-
     const supabaseUrl =
       Deno.env.get(
         "SUPABASE_URL"
       );
-
 
     const serviceRoleKey =
       Deno.env.get(
         "SUPABASE_SERVICE_ROLE_KEY"
       );
 
-
     const keyId =
       Deno.env.get(
         "RAZORPAY_KEY_ID"
       );
 
-
     const keySecret =
       Deno.env.get(
         "RAZORPAY_KEY_SECRET"
       );
-
 
     if (
       !supabaseUrl ||
@@ -137,7 +127,6 @@ serve(async (req) => {
 
     }
 
-
     if (
       !keyId ||
       !keySecret
@@ -148,7 +137,6 @@ serve(async (req) => {
       );
 
     }
-
 
     const supabaseAdmin =
       createClient(
@@ -165,13 +153,11 @@ serve(async (req) => {
         }
       );
 
-
     const accessToken =
       authorization.replace(
         "Bearer ",
         ""
       ).trim();
-
 
     const {
       data: {
@@ -182,7 +168,6 @@ serve(async (req) => {
       await supabaseAdmin.auth.getUser(
         accessToken
       );
-
 
     if (
       userError ||
@@ -201,7 +186,6 @@ serve(async (req) => {
       );
 
     }
-
 
     /*
      * =====================================================
@@ -235,20 +219,13 @@ serve(async (req) => {
 
         .maybeSingle();
 
-
     if (adminError) {
 
-      console.error(
-        "❌ Admin authorization lookup failed:",
-        adminError
-      );
-
-      throw new Error(
+            throw new Error(
         "Unable to verify administrator authorization."
       );
 
     }
-
 
     if (!adminUser) {
 
@@ -265,7 +242,6 @@ serve(async (req) => {
 
     }
 
-
     /*
      * =====================================================
      * 3. REQUEST BODY
@@ -275,26 +251,22 @@ serve(async (req) => {
     const body =
       await req.json();
 
-
     const paymentId =
       String(
         body?.paymentId ??
         ""
       ).trim();
 
-
     const requestedAmount =
       Number(
         body?.amount
       );
-
 
     const idempotencyKey =
       String(
         body?.idempotencyKey ??
         ""
       ).trim();
-
 
     if (!paymentId) {
 
@@ -303,7 +275,6 @@ serve(async (req) => {
       );
 
     }
-
 
     if (
       !paymentId.startsWith(
@@ -316,7 +287,6 @@ serve(async (req) => {
       );
 
     }
-
 
     if (
       !Number.isFinite(
@@ -331,7 +301,6 @@ serve(async (req) => {
 
     }
 
-
     if (!idempotencyKey) {
 
       throw new Error(
@@ -339,7 +308,6 @@ serve(async (req) => {
       );
 
     }
-
 
     /*
      * =====================================================
@@ -369,6 +337,7 @@ serve(async (req) => {
             "advance_amount",
             "advance_payment_status",
             "wallet_refund_amount",
+            "play_earn_refund_amount",
             "razorpay_refund_amount",
             "razorpay_refund_transaction_id",
           ].join(", ")
@@ -381,13 +350,11 @@ serve(async (req) => {
 
         .maybeSingle();
 
-
     if (orderError) {
 
       throw orderError;
 
     }
-
 
     if (!order) {
 
@@ -403,7 +370,6 @@ serve(async (req) => {
       );
 
     }
-
 
     /*
      * =====================================================
@@ -429,7 +395,6 @@ serve(async (req) => {
 
     }
 
-
     if (
       order.order_status !==
       "cancelled"
@@ -447,7 +412,6 @@ serve(async (req) => {
       );
 
     }
-
 
     if (
       order.payment_transaction_id !==
@@ -467,16 +431,16 @@ serve(async (req) => {
 
     }
 
-
     /*
      * =====================================================
      * 6. DETERMINE AUTHORITATIVE RAZORPAY REFUND AMOUNT
      * =====================================================
      *
-     * refund_amount = combined refund
-     * wallet_refund_amount = wallet portion
+     * refund_amount = combined customer refund
+     * wallet_refund_amount = Main Wallet portion
+     * play_earn_refund_amount = Play & Earn portion
      *
-     * Razorpay receives only the remainder.
+     * Razorpay receives only the remaining amount.
      *
      * For an existing processed Razorpay refund, return the
      * existing ID instead of issuing another refund.
@@ -520,13 +484,11 @@ serve(async (req) => {
 
     }
 
-
     const totalRefundAmount =
       Number(
         order.refund_amount ??
         0
       );
-
 
     const walletRefundAmount =
       Number(
@@ -534,6 +496,11 @@ serve(async (req) => {
         0
       );
 
+    const playEarnRefundAmount =
+      Number(
+        order.play_earn_refund_amount ??
+        0
+      );
 
     if (
       !Number.isFinite(
@@ -555,35 +522,44 @@ serve(async (req) => {
 
     }
 
-
     if (
-      !Number.isFinite(
-        walletRefundAmount
-      ) ||
+      !Number.isFinite(walletRefundAmount) ||
       walletRefundAmount < 0
     ) {
+      return jsonResponse(
+        { success: false, error: "Invalid Main Wallet refund amount." },
+        400
+      );
+    }
 
+    if (
+      !Number.isFinite(playEarnRefundAmount) ||
+      playEarnRefundAmount < 0
+    ) {
+      return jsonResponse(
+        { success: false, error: "Invalid Play & Earn refund amount." },
+        400
+      );
+    }
+
+    const totalWalletRefundAmount =
+      walletRefundAmount + playEarnRefundAmount;
+
+    if (totalWalletRefundAmount - totalRefundAmount > 0.001) {
       return jsonResponse(
         {
-          success:
-            false,
-
-          error:
-            "Invalid wallet refund amount.",
+          success: false,
+          error: "Combined wallet refunds exceed the authorized order refund.",
         },
         400
       );
-
     }
-
 
     const serverRazorpayRefundAmount =
       Math.max(
         0,
-        totalRefundAmount -
-        walletRefundAmount
+        totalRefundAmount - totalWalletRefundAmount
       );
-
 
     if (
       serverRazorpayRefundAmount <= 0
@@ -602,7 +578,6 @@ serve(async (req) => {
 
     }
 
-
     /*
      * Client amount must exactly match the server calculation.
      */
@@ -613,36 +588,18 @@ serve(async (req) => {
         100
       );
 
-
     const serverAmountPaise =
       Math.round(
         serverRazorpayRefundAmount *
         100
       );
 
-
     if (
       requestedAmountPaise !==
       serverAmountPaise
     ) {
 
-      console.warn(
-        "⚠️ Razorpay refund amount mismatch:",
-        {
-          orderId:
-            order.id,
-
-          requestedAmount,
-
-          serverRazorpayRefundAmount,
-
-          userId:
-            user.id,
-        }
-      );
-
-
-      return jsonResponse(
+            return jsonResponse(
         {
           success:
             false,
@@ -654,7 +611,6 @@ serve(async (req) => {
       );
 
     }
-
 
     /*
      * =====================================================
@@ -668,78 +624,44 @@ serve(async (req) => {
         `${keyId}:${keySecret}`
       );
 
+        const razorpayUrl =
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(
+        paymentId
+      )}/refund`;
 
-    console.log(
-      "💳 Starting authorized Razorpay refund",
-      {
-        orderId:
-          order.id,
+    const razorpayRequestBody = {
+      amount: serverAmountPaise,
+      speed: "normal",
+    };
 
-        orderNumber:
-          order.order_number,
+            let response: Response;
 
-        paymentId,
+    try {
+      response = await fetch(razorpayUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": authorizationHeader,
+          "X-Refund-Idempotency": idempotencyKey,
+        },
+        body: JSON.stringify(razorpayRequestBody),
+      });
 
-        amount:
-          serverRazorpayRefundAmount,
+          } catch (fetchError) {
+            throw fetchError;
+    }
 
-        amountInPaise:
-          serverAmountPaise,
+    // Read the body as text first so non-JSON responses are also captured.
+    const responseText = await response.text();
 
-        idempotencyKey,
+    let data: any;
+    try {
+      data = responseText ? JSON.parse(responseText) : {};
+    } catch {
+      data = { rawResponse: responseText };
+    }
 
-        adminUserId:
-          user.id,
-
-        adminRole:
-          adminUser.role,
-      }
-    );
-
-
-    const response =
-      await fetch(
-
-        `https://api.razorpay.com/v1/payments/${encodeURIComponent(
-          paymentId
-        )}/refund`,
-
-        {
-          method:
-            "POST",
-
-          headers: {
-
-            "Content-Type":
-              "application/json",
-
-            "Authorization":
-              authorizationHeader,
-
-            "X-Refund-Idempotency":
-              idempotencyKey,
-
-          },
-
-          body:
-            JSON.stringify({
-              amount:
-                serverAmountPaise,
-
-              speed:
-                "normal",
-            }),
-
-        }
-
-      );
-
-
-    const data =
-      await response.json();
-
-
-    /*
+        /*
      * =====================================================
      * 8. RAZORPAY ERROR
      * =====================================================
@@ -749,28 +671,11 @@ serve(async (req) => {
       !response.ok
     ) {
 
-      console.error(
-        "❌ Razorpay refund failed",
-        {
-          status:
-            response.status,
-
-          orderId:
-            order.id,
-
-          paymentId,
-
-          data,
-        }
-      );
-
-
-      const message =
+            const message =
         data?.error?.description ||
         data?.error?.reason ||
         data?.error?.code ||
         "Razorpay refund request failed.";
-
 
       return jsonResponse(
         {
@@ -789,7 +694,6 @@ serve(async (req) => {
 
     }
 
-
     /*
      * =====================================================
      * 9. VALIDATE RESPONSE
@@ -805,7 +709,6 @@ serve(async (req) => {
       );
 
     }
-
 
     /*
      * =====================================================
@@ -844,24 +747,9 @@ serve(async (req) => {
           order.id
         );
 
-
     if (updateError) {
 
-      console.error(
-        "❌ Razorpay refund succeeded but database update failed:",
-        {
-          orderId:
-            order.id,
-
-          refundId:
-            data.id,
-
-          updateError,
-        }
-      );
-
-
-      /*
+            /*
        * Do NOT call Razorpay again.
        *
        * The Razorpay idempotency key protects the external
@@ -885,32 +773,7 @@ serve(async (req) => {
 
     }
 
-
-    console.log(
-      "✅ Razorpay refund created",
-      {
-        orderId:
-          order.id,
-
-        orderNumber:
-          order.order_number,
-
-        refundId:
-          data.id,
-
-        paymentId:
-          data.payment_id,
-
-        amount:
-          data.amount,
-
-        status:
-          data.status,
-      }
-    );
-
-
-    return jsonResponse(
+        return jsonResponse(
       {
         success:
           true,
@@ -924,16 +787,9 @@ serve(async (req) => {
       200
     );
 
-
   } catch (error) {
 
-    console.error(
-      "❌ Refund Edge Function error",
-      error
-    );
-
-
-    return jsonResponse(
+        return jsonResponse(
       {
         success:
           false,
