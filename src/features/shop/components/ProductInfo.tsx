@@ -7,6 +7,9 @@ import {
   Zap,
 } from "lucide-react";
 
+import { supabase } from "@/shared/lib/supabase";
+import { useAuth } from "@/features/Auth/context/AuthContext";
+
 import {
   getEffectiveProductPrice,
   hasSpecialProductDiscount,
@@ -26,6 +29,12 @@ export default function ProductInfo({
 
 }: ProductInfoProps) {
 
+
+  const { customer: authCustomer } = useAuth();
+
+  const isActiveMember =
+    authCustomer?.customer_type === "member" &&
+    Boolean(authCustomer?.auth_user_id);
 
   const effectivePrice =
     getEffectiveProductPrice(product);
@@ -50,6 +59,40 @@ export default function ProductInfo({
 
   const [countdownSeconds, setCountdownSeconds] =
     useState<number | null>(null);
+
+  const [cashbackPercentage, setCashbackPercentage] =
+    useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadActiveCashbackRule = async () => {
+      const { data, error } = await supabase
+        .rpc("get_active_cashback_offer");
+
+      if (cancelled) return;
+
+      if (error) {
+        console.error("Unable to load cashback offer:", error);
+        setCashbackPercentage(null);
+        return;
+      }
+
+      const activeOffer = Array.isArray(data) ? data[0] : data;
+      const percentage = Number(activeOffer?.cashback_percentage);
+      setCashbackPercentage(
+        Number.isFinite(percentage) && percentage > 0
+          ? percentage
+          : null
+      );
+    };
+
+    loadActiveCashbackRule();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
 
   useEffect(() => {
@@ -431,6 +474,51 @@ export default function ProductInfo({
         >
           Inclusive of all taxes
         </p>
+
+        {cashbackPercentage !== null && (
+          <div
+            className="
+              mt-4
+              flex
+              items-start
+              gap-2.5
+              rounded-xl
+              border
+              border-[#D4AF37]/30
+              bg-[#D4AF37]/[0.07]
+              px-3.5
+              py-3
+            "
+          >
+            <span
+              aria-hidden="true"
+              className="mt-0.5 text-[#D4AF37]"
+            >
+              ✦
+            </span>
+            <div>
+              {isActiveMember ? (
+                <>
+                  <p className="text-sm font-semibold text-[#F5E6B8]">
+                    Earn {cashbackPercentage}% Cashback
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-neutral-400">
+                    On eligible orders. Cashback is subject to minimum order value and offer terms.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-[#F5E6B8]">
+                    Unlock Member-Exclusive Cashback
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-neutral-400">
+                    Sign in or create an account to enjoy exciting cashback rewards on eligible orders.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
 
