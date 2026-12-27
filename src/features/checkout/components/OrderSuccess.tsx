@@ -8,7 +8,9 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { supabase } from "@/shared/lib/supabase";
 
 import OrderTrackingDialog
   from "@/features/orders/components/OrderTrackingDialog";
@@ -61,6 +63,59 @@ export default function OrderSuccess({
 
   const [trackingOpen, setTrackingOpen] =
     useState(false);
+
+  const [cashback, setCashback] = useState<{
+    amountPaise: number;
+    status: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    const loadOrderCashback = async () => {
+      setCashback(null);
+
+      try {
+        const { data: order, error: orderError } = await supabase
+          .from("orders")
+          .select("id")
+          .eq("order_number", orderNumber)
+          .maybeSingle();
+
+        if (orderError) throw orderError;
+        if (!order?.id) return;
+
+        const { data: cashbackRow, error: cashbackError } = await supabase
+          .from("order_cashback")
+          .select("cashback_amount_paise, status")
+          .eq("order_id", order.id)
+          .maybeSingle();
+
+        if (cashbackError) throw cashbackError;
+
+        const amountPaise = Number(cashbackRow?.cashback_amount_paise ?? 0);
+        const status = String(cashbackRow?.status ?? "");
+
+        if (
+          isCurrent &&
+          Number.isFinite(amountPaise) &&
+          amountPaise > 0 &&
+          (status === "pending" || status === "credited")
+        ) {
+          setCashback({ amountPaise, status });
+        }
+      } catch (error) {
+        // Cashback is optional; never interrupt order confirmation.
+        console.error("Failed to load order cashback:", error);
+      }
+    };
+
+    if (orderNumber) void loadOrderCashback();
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [orderNumber]);
 
   const [copied, setCopied] =
     useState(false);
@@ -446,6 +501,43 @@ size={17}
 
 
 </div>
+
+{cashback && (
+  <div
+    className="
+      mt-5 rounded-2xl border border-[#C8A44D]/30
+      bg-gradient-to-br from-[#fffdf7] via-white to-[#faf5e8]
+      p-4 text-left shadow-[0_8px_24px_rgba(0,0,0,0.04)]
+    "
+    style={{ animation: "orderSuccessEmailIn 450ms ease-out both" }}
+  >
+    <div className="flex items-start gap-3">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#C8A44D]/15 text-[#9B7625]">
+        <Sparkles size={19} />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-neutral-900">
+          You earned cashback!
+        </p>
+
+        <p className="mt-1 text-2xl font-bold tracking-tight text-[#9B7625]">
+          {new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+            maximumFractionDigits: 2,
+          }).format(cashback.amountPaise / 100)}
+        </p>
+
+        <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+          {cashback.status === "credited"
+            ? "This cashback has been credited to your Main Wallet."
+            : "This cashback is pending. It will be credited to your Main Wallet 7 days after your order is delivered."}
+        </p>
+      </div>
+    </div>
+  </div>
+)}
 
 
 
