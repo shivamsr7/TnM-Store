@@ -314,7 +314,7 @@ export default function FooterMain() {
   const {
     data: settings,
   } = useStoreSettings();
-console.log("FOOTER SOCIAL SETTINGS", settings);
+
 
   /* =====================================================
      SOCIAL VALUES

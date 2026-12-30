@@ -1,3 +1,4 @@
+
 import {
   Outlet,
   useLocation,
@@ -20,9 +21,6 @@ import MobileBottomNav
 
 import PageTransition
   from "@/shared/components/animations/PageTransition";
-
-import WhatsAppSupportChat
-  from "@/features/Support/components/WhatsAppSupportChat";
 
 import GuestSignupPrompt
   from "@/features/Auth/components/GuestSignupPrompt";
@@ -88,11 +86,6 @@ export default function MainLayout() {
    * =========================================================
    * ROUTER LOCATION
    * =========================================================
-   *
-   * Used for global website analytics.
-   *
-   * Every time the user navigates to another route,
-   * the analytics service records a page view.
    */
 
   const location = useLocation();
@@ -117,19 +110,6 @@ export default function MainLayout() {
    * =========================================================
    * WEBSITE ANALYTICS
    * =========================================================
-   *
-   * Records every storefront page navigation.
-   *
-   * The analytics service handles:
-   *
-   * - Unique visitor ID
-   * - Session ID
-   * - Device type
-   * - Referrer
-   * - Page path
-   *
-   * This runs automatically for all routes rendered inside
-   * MainLayout.
    */
 
   useEffect(() => {
@@ -137,30 +117,29 @@ export default function MainLayout() {
     const pagePath =
       `${location.pathname}${location.search}`;
 
+
     /*
      * Historical page-view event.
      */
+
     void analyticsService.trackPageView(
       pagePath
     );
 
+
     /*
-     * Mark the visitor active immediately on navigation.
-     * This also resets the live activity to normal browsing
-     * until a more meaningful activity (product/cart/checkout)
-     * is recorded.
+     * Mark visitor active immediately on navigation.
      */
+
     void analyticsService.trackBrowsing(
       pagePath
     );
 
+
     /*
-     * Keep the visitor alive every 30 seconds.
-     *
-     * IMPORTANT:
-     * refreshPresence() only updates last_seen/current page.
-     * It does NOT overwrite the latest meaningful activity.
+     * Keep visitor alive every 30 seconds.
      */
+
     const heartbeat =
       window.setInterval(() => {
 
@@ -169,6 +148,7 @@ export default function MainLayout() {
         );
 
       }, 30_000);
+
 
     return () => {
 
@@ -188,12 +168,6 @@ export default function MainLayout() {
    * =========================================================
    * BIRTHDAY COUPON GENERATION GUARD
    * =========================================================
-   *
-   * Prevents repeated RPC calls while the same customer
-   * remains mounted in the application.
-   *
-   * The database RPC also prevents duplicate birthday
-   * coupons for the same customer/year.
    */
 
   const birthdayCouponAttemptedForCustomer =
@@ -222,16 +196,7 @@ export default function MainLayout() {
 
 
     /*
-     * This runs whenever a customer becomes available.
-     *
-     * It covers:
-     *
-     * - Fresh login
-     * - Existing authenticated session
-     * - Persisted session restored on page load
-     *
-     * The page loads normally first, then the profile
-     * completion reminder waits 2.5 seconds.
+     * Wait 2.5 seconds after customer becomes available.
      */
 
     const timer =
@@ -268,22 +233,6 @@ export default function MainLayout() {
    * =========================================================
    * BIRTHDAY COUPON GENERATION
    * =========================================================
-   *
-   * Once an authenticated customer is available, call the
-   * secure Supabase RPC.
-   *
-   * The database decides whether the customer is eligible.
-   *
-   * The RPC checks:
-   *
-   * - authenticated customer
-   * - DOB availability
-   * - birthday month
-   * - birthday reward settings
-   * - current birthday year
-   * - existing birthday coupon
-   *
-   * The frontend does not decide eligibility.
    */
 
   useEffect(() => {
@@ -303,13 +252,11 @@ export default function MainLayout() {
     const currentCustomer =
       customer;
 
+
     /*
-     * Birthday rewards are only relevant when the customer's
-     * DOB month matches the current calendar month.
-     *
-     * DOB is stored as YYYY-MM-DD, so compare the month
-     * directly to avoid timezone-related date shifts.
+     * Check birthday month.
      */
+
     const dateOfBirth =
       currentCustomer.date_of_birth ?? "";
 
@@ -317,16 +264,19 @@ export default function MainLayout() {
       /^\d{4}-(\d{2})-\d{2}$/.exec(dateOfBirth)?.[1];
 
     const currentMonth =
-      String(new Date().getMonth() + 1).padStart(2, "0");
+      String(
+        new Date().getMonth() + 1
+      ).padStart(2, "0");
 
     const isBirthdayMonth =
       !!dobMonth &&
       dobMonth === currentMonth;
 
+
     /*
-     * Do not call the birthday-coupon RPC when the DOB is
-     * missing or the birthday is not in the current month.
+     * Do not call RPC if birthday is not this month.
      */
+
     if (!isBirthdayMonth) {
       return;
     }
@@ -370,10 +320,8 @@ export default function MainLayout() {
 
 
         /*
-         * The birthday popup is only for customers whose
-         * profile is already complete. If a profile field is
-         * missing, the profile-completion reminder remains
-         * the priority.
+         * Birthday popup is only for customers whose
+         * profile is already complete.
          */
 
         const profileComplete =
@@ -393,12 +341,6 @@ export default function MainLayout() {
          * =====================================================
          * DAILY BIRTHDAY EMAIL
          * =====================================================
-         *
-         * Email delivery is tracked in Supabase.
-         *
-         * This is intentionally separate from the popup's
-         * localStorage key. A customer can therefore switch
-         * devices/browsers without receiving a duplicate email.
          */
 
         if (
@@ -437,10 +379,7 @@ export default function MainLayout() {
 
 
         /*
-         * A birthday reward is shown at most once per local
-         * calendar day. The coupon itself remains safely
-         * stored in Supabase and can still be applied from
-         * the normal coupon flow.
+         * Show birthday reward at most once per local day.
          */
 
         if (
@@ -471,11 +410,6 @@ export default function MainLayout() {
 
       } catch (error) {
 
-        /*
-         * Birthday coupon generation/prompting must never
-         * interrupt the normal website experience.
-         */
-
         console.error(
           "Birthday coupon generation failed:",
           error
@@ -505,9 +439,6 @@ export default function MainLayout() {
    * =========================================================
    * RESET BIRTHDAY ATTEMPT WHEN CUSTOMER LOGS OUT
    * =========================================================
-   *
-   * Allows a different customer to trigger their own
-   * birthday-coupon generation after logout/login.
    */
 
   useEffect(() => {
@@ -633,13 +564,6 @@ export default function MainLayout() {
       ====================================================== */}
 
       <MobileBottomNav />
-
-
-      {/* =====================================================
-          WHATSAPP SUPPORT
-      ====================================================== */}
-
-      <WhatsAppSupportChat />
 
     </>
 
