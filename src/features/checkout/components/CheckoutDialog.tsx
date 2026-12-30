@@ -6803,7 +6803,7 @@ playEarnWalletAmountPaise:
                             !customer?.auth_user_id &&
                             !guestCustomerDraft?.auth_user_id)
                         }
-                        className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#C8A44D] px-3 py-2.5 text-xs font-bold text-neutral-950 shadow-sm transition hover:bg-[#D8B95A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-[#C8A44D]/40 bg-[#fffaf0] px-4 py-3 text-sm font-semibold text-[#80651d] shadow-sm transition hover:bg-[#fbf3df] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {memberUpgradeSubmitting ? (
                           <>
@@ -6811,7 +6811,10 @@ playEarnWalletAmountPaise:
                             Activating membership...
                           </>
                         ) : (
-                          "Become a T&M Member"
+                          <>
+                            Become a Member &amp; Use
+                            <span aria-hidden="true">→</span>
+                          </>
                         )}
                       </button>
                       {memberUpgradeSuccess && (
