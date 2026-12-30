@@ -96,6 +96,68 @@ export default function GuestSignupPrompt() {
 
   /*
    * =========================================================
+   * LOCK BACKGROUND SCROLL WHILE PROMPT IS OPEN
+   * =========================================================
+   *
+   * Using a fixed body (rather than overflow:hidden alone)
+   * also prevents background scrolling on iOS Safari.
+   * The original scroll position and inline styles are restored
+   * when the prompt closes or the component unmounts.
+   */
+
+  useEffect(() => {
+    if (!open) return;
+
+    const scrollY = window.scrollY;
+    const body = document.body;
+    const html = document.documentElement;
+
+    const previousBodyStyles = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow,
+      touchAction: body.style.touchAction,
+    };
+
+    const previousHtmlStyles = {
+      overflow: html.style.overflow,
+      overscrollBehavior: html.style.overscrollBehavior,
+    };
+
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    body.style.overflow = "hidden";
+    body.style.touchAction = "none";
+
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+
+    return () => {
+      body.style.position = previousBodyStyles.position;
+      body.style.top = previousBodyStyles.top;
+      body.style.left = previousBodyStyles.left;
+      body.style.right = previousBodyStyles.right;
+      body.style.width = previousBodyStyles.width;
+      body.style.overflow = previousBodyStyles.overflow;
+      body.style.touchAction = previousBodyStyles.touchAction;
+
+      html.style.overflow = previousHtmlStyles.overflow;
+      html.style.overscrollBehavior =
+        previousHtmlStyles.overscrollBehavior;
+
+      window.scrollTo(0, scrollY);
+    };
+  }, [open]);
+
+
+  /*
+   * =========================================================
    * DISMISS FOR TODAY
    * =========================================================
    */
