@@ -1364,41 +1364,29 @@ export default function CartDrawer() {
 
   useEffect(() => {
 
-    if (isCartOpen) {
-
-      document.body.style.overflow =
-        "hidden";
-
-      document.body.style.position =
-        "fixed";
-
-      document.body.style.width =
-        "100%";
-
-    } else {
-
-      document.body.style.overflow =
-        "";
-
-      document.body.style.position =
-        "";
-
-      document.body.style.width =
-        "";
-
+    if (!isCartOpen) {
+      return;
     }
 
+    // Save the current page scroll position.
+    const scrollY = window.scrollY;
+
+    // Lock the background without moving it to the top.
+    document.body.style.overflow = "hidden";
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.width = "100%";
 
     return () => {
 
-      document.body.style.overflow =
-        "";
+      // Restore the original body styles.
+      document.body.style.overflow = "";
+      document.body.style.position = "";
+      document.body.style.top = "";
+      document.body.style.width = "";
 
-      document.body.style.position =
-        "";
-
-      document.body.style.width =
-        "";
+      // Restore the exact previous scroll position.
+      window.scrollTo(0, scrollY);
 
     };
 
