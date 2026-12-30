@@ -6797,7 +6797,12 @@ playEarnWalletAmountPaise:
                       <button
                         type="button"
                         onClick={handleMemberUpgradeFromDialog}
-                        disabled={memberUpgradeSubmitting || !guestOtpVerified}
+                        disabled={
+                          memberUpgradeSubmitting ||
+                          (!guestOtpVerified &&
+                            !customer?.auth_user_id &&
+                            !guestCustomerDraft?.auth_user_id)
+                        }
                         className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#C8A44D] px-3 py-2.5 text-xs font-bold text-neutral-950 shadow-sm transition hover:bg-[#D8B95A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {memberUpgradeSubmitting ? (
