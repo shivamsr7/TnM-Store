@@ -3054,6 +3054,19 @@ export default function CheckoutDialog({
       return;
     }
 
+    // Membership activation reuses the OTP-verified checkout session.
+    // Never ask the customer to sign in or verify the same number again.
+    if (
+      !guestOtpVerified &&
+      !customer?.auth_user_id &&
+      !guestCustomerDraft?.auth_user_id
+    ) {
+      setBuyNowCouponError(
+        "Please verify your mobile number with OTP before activating membership."
+      );
+      return;
+    }
+
     setMemberUpgradeSubmitting(true);
 
     try {
@@ -6772,15 +6785,35 @@ playEarnWalletAmountPaise:
                     </div>
                   )}
 
-                  {/* MEMBER CASHBACK MESSAGE */}
+                  {/* MEMBER CASHBACK MESSAGE + ONE-TAP MEMBERSHIP ACTIVATION */}
                   {!(customer?.customer_type === "member" && customer?.auth_user_id) && (
-                    <div className="rounded-xl border border-[#C8A44D]/30 bg-[#C8A44D]/[0.07] px-3 py-2.5">
+                    <div className="rounded-xl border border-[#C8A44D]/30 bg-[#C8A44D]/[0.07] px-3 py-3">
                       <p className="text-sm font-semibold text-[#8A6A25]">
                         Unlock Member-Exclusive Cashback
                       </p>
                       <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">
-                        Sign in or create an account to enjoy exciting cashback rewards on eligible orders.
+                        Your mobile number is already OTP-verified. Become a T&amp;M Member now to unlock eligible cashback and member benefits.
                       </p>
+                      <button
+                        type="button"
+                        onClick={handleMemberUpgradeFromDialog}
+                        disabled={memberUpgradeSubmitting || !guestOtpVerified}
+                        className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#C8A44D] px-3 py-2.5 text-xs font-bold text-neutral-950 shadow-sm transition hover:bg-[#D8B95A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {memberUpgradeSubmitting ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin" />
+                            Activating membership...
+                          </>
+                        ) : (
+                          "Become a T&M Member"
+                        )}
+                      </button>
+                      {memberUpgradeSuccess && (
+                        <p className="mt-2 text-xs font-medium text-green-700">
+                          Your T&amp;M Membership is active.
+                        </p>
+                      )}
                     </div>
                   )}
 

@@ -586,6 +586,80 @@ export default function CheckoutDialog({
     );
 
 
+  /*
+   * =========================================================
+   * CHECKOUT CASHBACK PREVIEW
+   * =========================================================
+   * Read-only estimate from the server. The final order snapshot
+   * remains authoritative; this RPC never changes wallet balances.
+   */
+  const [cashbackPreview, setCashbackPreview] = useState<{
+    eligible: boolean;
+    reason?: string;
+    cashback_percentage?: number;
+    cashback_amount_paise?: number;
+    cashback_amount?: number;
+    credit_delay_days?: number;
+    validity_days?: number;
+  } | null>(null);
+  const [cashbackPreviewLoading, setCashbackPreviewLoading] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadCashbackPreview() {
+      const isActiveMember =
+        customer?.customer_type === "member" &&
+        Boolean(customer?.auth_user_id) &&
+        !isGuestCheckoutCustomer;
+
+      if (step !== "payment" || !customer?.id || !checkoutQuoteId || !isActiveMember) {
+        if (mounted) {
+          setCashbackPreview(null);
+          setCashbackPreviewLoading(false);
+        }
+        return;
+      }
+
+      setCashbackPreviewLoading(true);
+      try {
+        const { data, error } = await supabase.rpc("preview_checkout_cashback", {
+          p_quote_id: checkoutQuoteId,
+          p_customer_id: customer.id,
+        });
+        if (error) throw error;
+        const preview = Array.isArray(data) ? data[0] : data;
+        if (mounted) setCashbackPreview(preview ?? null);
+      } catch (error) {
+        console.error("Unable to load checkout cashback preview:", error);
+        if (mounted) setCashbackPreview(null);
+      } finally {
+        if (mounted) setCashbackPreviewLoading(false);
+      }
+    }
+
+    void loadCashbackPreview();
+    return () => { mounted = false; };
+  }, [
+    step,
+    customer?.id,
+    customer?.customer_type,
+    customer?.auth_user_id,
+    isGuestCheckoutCustomer,
+    checkoutQuoteId,
+    verifiedCheckoutPricing?.subtotal,
+    verifiedCheckoutPricing?.discount,
+    verifiedCheckoutPricing?.shippingCharge,
+    verifiedCheckoutPricing?.giftWrapAmount,
+    walletHoldId,
+    playEarnWalletHoldId,
+    walletAmountPaise,
+    playEarnWalletAmountPaise,
+    walletSelected,
+    playEarnWalletSelected,
+  ]);
+
+
   useEffect(() => {
 
     let mounted = true;
@@ -6697,6 +6771,59 @@ playEarnWalletAmountPaise:
                       )}
                     </div>
                   )}
+
+                  {/* MEMBER CASHBACK MESSAGE */}
+                  {!(customer?.customer_type === "member" && customer?.auth_user_id) && (
+                    <div className="rounded-xl border border-[#C8A44D]/30 bg-[#C8A44D]/[0.07] px-3 py-2.5">
+                      <p className="text-sm font-semibold text-[#8A6A25]">
+                        Unlock Member-Exclusive Cashback
+                      </p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">
+                        Sign in or create an account to enjoy exciting cashback rewards on eligible orders.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* MEMBER CASHBACK ESTIMATE */}
+                  {customer?.customer_type === "member" &&
+                    customer?.auth_user_id &&
+                    !isGuestCheckoutCustomer &&
+                    step === "payment" && (
+                      <div className="rounded-xl border border-[#C8A44D]/30 bg-[#C8A44D]/[0.07] px-3 py-2.5">
+                        {cashbackPreviewLoading ? (
+                          <p className="text-xs text-neutral-600">Calculating your cashback…</p>
+                        ) : cashbackPreview?.eligible && Number(cashbackPreview.cashback_amount_paise || 0) > 0 ? (
+                          <>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-sm font-semibold text-[#8A6A25]">
+                                Estimated Cashback
+                              </span>
+                              <span className="text-sm font-bold text-[#8A6A25]">
+                                +₹{(Number(cashbackPreview.cashback_amount_paise || 0) / 100).toLocaleString("en-IN", {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">
+                              Based on eligible items and selected wallet payments. Credited {Number(cashbackPreview.credit_delay_days ?? 7)} days after delivery; valid for {Number(cashbackPreview.validity_days ?? 60)} days.
+                            </p>
+                          </>
+                        ) : cashbackPreview?.reason === "coupon_order" ? (
+                          <p className="text-xs leading-relaxed text-neutral-600">
+                            Cashback is not available on orders using a coupon.
+                          </p>
+                        ) : cashbackPreview?.reason === "below_minimum" ? (
+                          <p className="text-xs leading-relaxed text-neutral-600">
+                            This order does not meet the minimum eligible amount for cashback.
+                          </p>
+                        ) : cashbackPreview?.reason === "no_active_rule" ? null : (
+                          <p className="text-xs leading-relaxed text-neutral-600">
+                            Cashback is not available on this order.
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                   {/* COUPON DISCOUNT */}
                   {displayedCouponDiscount > 0 && (
