@@ -282,6 +282,17 @@ export default function MainLayout() {
     }
 
 
+    // Birthday rewards are a separate flow and must never compete
+    // with the profile-completion reminder. Complete the profile first.
+    const profileComplete =
+      !!currentCustomer.email?.trim() &&
+      !!currentCustomer.date_of_birth;
+
+    if (!profileComplete) {
+      return;
+    }
+
+
     if (
       birthdayCouponAttemptedForCustomer.current ===
       currentCustomer.id
@@ -313,24 +324,6 @@ export default function MainLayout() {
           cancelled ||
           !coupon
         ) {
-
-          return;
-
-        }
-
-
-        /*
-         * Birthday popup is only for customers whose
-         * profile is already complete.
-         */
-
-        const profileComplete =
-          !!currentCustomer.email?.trim() &&
-          !!currentCustomer.date_of_birth &&
-          isBirthdayMonth;
-
-
-        if (!profileComplete) {
 
           return;
 

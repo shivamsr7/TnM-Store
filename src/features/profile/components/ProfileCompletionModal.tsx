@@ -150,6 +150,23 @@ export default function ProfileCompletionModal({
   ]);
 
 
+  // Lock background scrolling only while this modal is visible.
+  // Restore the previous value on close/unmount so the page cannot
+  // remain stuck with scrolling disabled.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+
   if (!customer || !open) {
     return null;
   }
@@ -808,8 +825,11 @@ export default function ProfileCompletionModal({
           flex
           items-center
           justify-center
+          overflow-y-auto
+          overscroll-contain
           bg-black/55
-          p-4
+          p-3
+          sm:p-4
           backdrop-blur-[4px]
         "
         role="dialog"
@@ -818,7 +838,7 @@ export default function ProfileCompletionModal({
       >
         <div
           id="birthday-reward-title"
-          className="w-full max-w-[560px]"
+          className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[560px] overflow-y-auto overscroll-contain rounded-[28px]"
         >
           {renderBirthdayReward()}
         </div>
@@ -836,8 +856,11 @@ export default function ProfileCompletionModal({
         flex
         items-center
         justify-center
+        overflow-y-auto
+        overscroll-contain
         bg-black/55
-        p-4
+        p-3
+        sm:p-4
         backdrop-blur-[3px]
       "
       role="dialog"
@@ -848,9 +871,13 @@ export default function ProfileCompletionModal({
       <div
         className="
           relative
+          my-auto
+          max-h-[calc(100dvh-1.5rem)]
           w-full
           max-w-[540px]
-          overflow-hidden
+          overflow-x-hidden
+          overflow-y-auto
+          overscroll-contain
           rounded-[28px]
           border
           border-neutral-200
