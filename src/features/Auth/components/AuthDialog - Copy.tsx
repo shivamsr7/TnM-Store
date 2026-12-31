@@ -528,30 +528,6 @@ export default function AuthDialog({
         await supabase.auth.getSession();
 
 
-      console.log(
-        "[T&M AUTH] Session immediately after OTP:",
-        {
-          hasSession:
-            !!sessionData?.session,
-
-          userId:
-            sessionData?.session?.user?.id ?? null,
-
-          error:
-            sessionError
-              ? {
-                  message:
-                    sessionError.message,
-
-                  status:
-                    sessionError.status,
-
-                  name:
-                    sessionError.name,
-                }
-              : null,
-        }
-      );
 
 
       if (
@@ -641,17 +617,6 @@ export default function AuthDialog({
 
           try {
 
-            console.log(
-              "[T&M AUTH] Authenticated Guest detected. Upgrading to Member:",
-              {
-                customerId:
-                  customer.id,
-                authUserId:
-                  customer.auth_user_id,
-                customerType:
-                  customer.customer_type,
-              }
-            );
 
             const memberCustomer =
               await upgradeGuestToMember(
@@ -698,17 +663,6 @@ export default function AuthDialog({
 
             }
 
-            console.log(
-              "[T&M AUTH] Guest → Member upgrade complete:",
-              {
-                customerId:
-                  upgradedCustomer?.id,
-                customerType:
-                  upgradedCustomer?.customer_type,
-                authUserId:
-                  upgradedCustomer?.auth_user_id,
-              }
-            );
 
             /*
              * Never allow the UI to continue with a Guest object

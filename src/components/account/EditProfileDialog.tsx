@@ -5,12 +5,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import { X } from "lucide-react";
+import { Check, Gift, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
+import { supabase } from "@/shared/lib/supabase";
 
 import { useAuth } from "@/features/Auth/context/AuthContext";
 import { useCustomerProfileMutation } from "@/features/customers/hooks/useCustomerProfileMutation";
@@ -45,6 +46,7 @@ export default function EditProfileDialog({ open, onClose }: Props) {
 
   const [avatar, setAvatar] = useState<string | null>(null);
   const [initialAvatar, setInitialAvatar] = useState<string | null>(null);
+  const [showEmailReward, setShowEmailReward] = useState(false);
 
   const dobUpdateCount = customer?.date_of_birth_update_count ?? 0;
   const dobUpdateLimit = 2;
@@ -89,27 +91,76 @@ export default function EditProfileDialog({ open, onClose }: Props) {
       return;
     }
 
-    // Never send an email replacement once one has been saved.
+    // The profile RPC requires p_email. When the email is already saved,
+    // pass that same value so a DOB update does not send NULL and fail
+    // the database's immutable-email check.
     const emailToSave = emailLocked
-      ? undefined
+      ? customer.email?.trim().toLowerCase() ?? null
       : data.email?.trim().toLowerCase() || null;
 
-    updateMutation.mutate(
-      {
-        first_name: data.first_name,
-        last_name: data.last_name,
-        avatar,
-        date_of_birth: dobLocked
-          ? customer.date_of_birth ?? null
-          : data.date_of_birth || null,
-        ...(emailToSave !== undefined ? { email: emailToSave } : {}),
-      },
-      {
-        onSuccess: () => {
-          toast.success("Profile updated successfully");
-          onClose();
+    const nextDob = dobLocked
+      ? customer.date_of_birth ?? null
+      : data.date_of_birth || null;
+
+    const profileWillBeComplete =
+      Boolean(emailToSave) && Boolean(nextDob);
+
+    // Read the one-time reward state before saving. The success popup is
+    // displayed only if the database reports that the reward was newly added.
+    void (async () => {
+      let rewardWasAlreadyCredited = false;
+
+      try {
+        const { data: rewardBefore, error: rewardBeforeError } =
+          await supabase.rpc("get_my_profile_completion_bonus_status");
+
+        if (rewardBeforeError) {
+          throw rewardBeforeError;
+        }
+
+        rewardWasAlreadyCredited = Boolean(rewardBefore);
+      } catch (error) {
+        console.error("Could not check profile reward status:", error);
+        toast.error("Couldn't verify your wallet reward. Please try again.");
+        return;
+      }
+
+      updateMutation.mutate(
+        {
+          first_name: data.first_name,
+          last_name: data.last_name,
+          avatar,
+          date_of_birth: nextDob,
+          email: emailToSave,
         },
-        onError: (error) => {
+        {
+          onSuccess: async () => {
+            onClose();
+
+            if (!profileWillBeComplete || rewardWasAlreadyCredited) {
+              toast.success("Profile updated successfully");
+              return;
+            }
+
+            try {
+              const { data: rewardAfter, error: rewardAfterError } =
+                await supabase.rpc("get_my_profile_completion_bonus_status");
+
+              if (rewardAfterError) {
+                throw rewardAfterError;
+              }
+
+              if (Boolean(rewardAfter)) {
+                setShowEmailReward(true);
+              } else {
+                toast.success("Profile updated successfully");
+              }
+            } catch (error) {
+              console.error("Could not verify profile reward:", error);
+              toast.success("Profile updated successfully");
+            }
+          },
+          onError: (error) => {
           const message = error instanceof Error ? error.message : "";
 
           if (message.includes("DATE_OF_BIRTH_UPDATE_LIMIT_REACHED")) {
@@ -126,9 +177,11 @@ export default function EditProfileDialog({ open, onClose }: Props) {
         },
       }
     );
+    })();
   }
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(value) => {
@@ -271,5 +324,65 @@ export default function EditProfileDialog({ open, onClose }: Props) {
         )}
       </DialogContent>
     </Dialog>
+
+    {/* One-time email completion reward celebration */}
+    <Dialog open={showEmailReward} onOpenChange={setShowEmailReward}>
+      <DialogContent
+        className="w-[92vw] max-w-[420px] overflow-hidden rounded-[28px] border border-[#C8A44D]/30 bg-white p-0 text-neutral-900 shadow-2xl [&>button]:hidden"
+      >
+        <div className="relative overflow-hidden bg-[#11100D] px-7 pb-8 pt-9 text-center text-white">
+          <div className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full bg-[#C8A44D]/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-16 -left-12 h-40 w-40 rounded-full bg-[#C8A44D]/15 blur-3xl" />
+
+          <button
+            type="button"
+            onClick={() => setShowEmailReward(false)}
+            className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:bg-white/10 hover:text-white"
+            aria-label="Close reward message"
+          >
+            <X size={17} />
+          </button>
+
+          <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#C8A44D]/40 bg-[#C8A44D]/15 text-[#E5C66D] shadow-[0_0_35px_rgba(200,164,77,0.16)]">
+            <Gift size={30} strokeWidth={1.7} />
+            <Sparkles size={16} className="absolute -right-2 -top-2 text-[#E5C66D]" />
+          </div>
+
+          <p className="relative mt-5 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#D8BD73]">
+            A little something from us
+          </p>
+          <h2 className="relative mt-2 text-2xl font-semibold tracking-tight">
+            You just got ₹5 richer!
+          </h2>
+          <p className="relative mx-auto mt-2 max-w-[290px] text-sm leading-6 text-white/65">
+            Thanks for completing your profile. Your T&amp;M Wallet just got a little love.
+          </p>
+        </div>
+
+        <div className="px-7 pb-7 pt-6 text-center">
+          <div className="mx-auto flex max-w-[270px] items-center justify-center gap-3 rounded-2xl border border-[#C8A44D]/35 bg-[#FFFCF4] px-5 py-4">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#C8A44D]/15 text-[#9A7628]">
+              <Check size={19} strokeWidth={2.5} />
+            </div>
+            <div className="text-left">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-500">Wallet bonus credited</p>
+              <p className="text-2xl font-bold leading-tight text-neutral-900">₹5.00</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowEmailReward(false)}
+            className="mt-6 w-full rounded-xl bg-[#C8A44D] px-5 py-3.5 text-sm font-semibold text-black transition hover:bg-[#B8943F] active:scale-[0.99]"
+          >
+            Yay, thank you! 💛
+          </button>
+          <p className="mt-3 text-[11px] text-neutral-400">
+            Happy shopping with T&amp;M Jewels.
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

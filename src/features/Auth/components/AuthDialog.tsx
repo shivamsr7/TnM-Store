@@ -268,11 +268,35 @@ export default function AuthDialog({
 
   /*
    * =========================================================
+   * AUTH SUCCESS DIALOG STATE
+   * =========================================================
+   */
+
+  function showAuthSuccess(message: string) {
+    setSuccessMessage(message);
+
+    // MainLayout pauses automatic profile/birthday prompts until
+    // the customer dismisses this success dialog.
+    window.dispatchEvent(
+      new Event("tnm:auth-success-dialog-open")
+    );
+
+    setAuthSuccess(true);
+  }
+
+
+  /*
+   * =========================================================
    * CLOSE DIALOG
    * =========================================================
    */
 
   function closeDialog() {
+    if (authSuccess) {
+      window.dispatchEvent(
+        new Event("tnm:auth-success-dialog-close")
+      );
+    }
 
     setStep(
       "phone"
@@ -679,12 +703,8 @@ export default function AuthDialog({
 
             }
 
-            setSuccessMessage(
+            showAuthSuccess(
               "Welcome to T&M Family ✨"
-            );
-
-            setAuthSuccess(
-              true
             );
 
             onAuthSuccess?.(
@@ -733,12 +753,8 @@ export default function AuthDialog({
          * -----------------------------------------------------
          */
 
-        setSuccessMessage(
+        showAuthSuccess(
           "Welcome back to T&M Family ✨"
-        );
-
-        setAuthSuccess(
-          true
         );
 
         onAuthSuccess?.(
@@ -941,13 +957,8 @@ export default function AuthDialog({
         loggedInCustomer
       ) {
 
-        setSuccessMessage(
+        showAuthSuccess(
           "Welcome to T&M Family ✨"
-        );
-
-
-        setAuthSuccess(
-          true
         );
 
 
@@ -965,13 +976,8 @@ export default function AuthDialog({
        * Fallback
        */
 
-      setSuccessMessage(
+      showAuthSuccess(
         "Welcome to T&M Family ✨"
-      );
-
-
-      setAuthSuccess(
-        true
       );
 
 

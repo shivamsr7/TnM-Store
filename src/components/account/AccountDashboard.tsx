@@ -524,8 +524,68 @@ export default function AccountDashboard() {
           theme={theme}
         />
 
+        {/* =================================================
+            PROFILE COMPLETION BONUS
+        ================================================== */}
 
+        {customer?.customer_type === "member" &&
+          (!customer?.email?.trim() || !customer?.date_of_birth) && (
+            <section
+              className="
+                relative overflow-hidden rounded-2xl border
+                border-[#C8A44D]/50 bg-[var(--account-highlight)]
+                p-4 shadow-[0_0_20px_rgba(200,164,77,0.08)]
+                sm:p-5
+              "
+            >
+              <div
+                className="
+                  pointer-events-none absolute -right-8 -top-8
+                  h-28 w-28 rounded-full bg-[#C8A44D]/10 blur-2xl
+                "
+              />
 
+              <div className="relative flex items-center gap-3">
+                <div
+                  className="
+                    flex h-11 w-11 shrink-0 items-center justify-center
+                    rounded-xl bg-[#C8A44D]/15 text-[#C8A44D]
+                  "
+                >
+                  <Gift size={21} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-[var(--account-text)]">
+                    Complete Your Profile &amp; Earn ₹5
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 text-[var(--account-secondary)]">
+                    {!customer?.email?.trim()
+                      ? !customer?.date_of_birth
+                        ? "Add your email address and date of birth to unlock ₹5 in your T&M Wallet."
+                        : "Add your email address to complete your profile and unlock ₹5 in your T&M Wallet."
+                      : "Your email is saved! Add your date of birth to unlock ₹5 in your T&M Wallet."}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowEditProfile(true)}
+                className="
+                  relative mt-4 w-full rounded-xl bg-[#C8A44D]
+                  px-4 py-3 text-sm font-semibold text-black
+                  transition hover:bg-[#b8943f] active:scale-[0.99]
+                  sm:w-auto
+                "
+              >
+                {!customer?.email?.trim()
+                  ? "Complete Profile & Earn ₹5"
+                  : "Add Date of Birth & Earn ₹5"}
+              </button>
+            </section>
+          )}
 
 
         {/* =================================================

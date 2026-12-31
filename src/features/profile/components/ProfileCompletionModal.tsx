@@ -80,6 +80,9 @@ export default function ProfileCompletionModal({
   const [email, setEmail] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showProfileBonus, setShowProfileBonus] = useState(false);
+  const [showPartialSavePopup, setShowPartialSavePopup] = useState(false);
+  const [savedProfileField, setSavedProfileField] = useState<"email" | "dob">("email");
 
   const [birthdayReward, setBirthdayReward] =
     useState<BirthdayCouponForModal | null>(
@@ -686,31 +689,46 @@ export default function ProfileCompletionModal({
       return;
     }
 
-    if (shouldAskEmail) {
-      const trimmedEmail = email.trim();
+    const emailToSave = shouldAskEmail
+      ? email.trim().toLowerCase()
+      : currentCustomer.email ?? "";
 
-      if (!trimmedEmail) {
-        toast.error("Please enter your email address.");
-        return;
-      }
+    const dobToSave = shouldAskDob
+      ? dateOfBirth
+      : currentCustomer.date_of_birth ?? null;
 
-      if (!isValidEmail(trimmedEmail)) {
-        toast.error("Please enter a valid email address.");
-        return;
-      }
-    }
-
-
-    if (shouldAskDob && !dateOfBirth) {
-      toast.error("Please select your date of birth.");
+    // A customer may save either missing detail independently.
+    if (!emailToSave && !dobToSave) {
+      toast.error("Please enter your email address or date of birth.");
       return;
     }
 
+    if (shouldAskEmail && emailToSave && !isValidEmail(emailToSave)) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+
+    if (shouldAskDob && dateOfBirth && dateOfBirth > getTodayKey()) {
+      toast.error("Date of birth cannot be in the future.");
+      return;
+    }
 
     setSaving(true);
 
-
     try {
+      // Read reward status before saving so the popup is only shown
+      // when this save newly creates the one-time wallet reward.
+      const {
+        data: rewardBefore,
+        error: rewardBeforeError,
+      } = await supabase.rpc(
+        "get_my_profile_completion_bonus_status"
+      );
+
+      if (rewardBeforeError) {
+        throw rewardBeforeError;
+      }
+
       const {
         data,
         error,
@@ -718,24 +736,10 @@ export default function ProfileCompletionModal({
         "update_customer_profile_completion",
         {
           p_customer_id: currentCustomer.id,
-
-          /*
-           * Always send the existing value when that field
-           * is not being completed in this popup.
-           *
-           * This prevents an unchanged DOB/email from being
-           * accidentally overwritten.
-           */
-          p_email: shouldAskEmail
-            ? email.trim()
-            : currentCustomer.email ?? null,
-
-          p_date_of_birth: shouldAskDob
-            ? dateOfBirth
-            : currentCustomer.date_of_birth ?? null,
+          p_email: emailToSave || null,
+          p_date_of_birth: dobToSave || null,
         }
       );
-
 
       if (error) {
         if (
@@ -751,42 +755,71 @@ export default function ProfileCompletionModal({
         throw error;
       }
 
-
       if (!data) {
         throw new Error(
           "Unable to update your profile."
         );
       }
 
-
       updateCustomer(data);
 
-
       /*
-       * IMPORTANT:
-       * Birthday rewards are NOT generated or shown during
-       * first-time profile completion.
-       *
-       * MainLayout handles birthday rewards separately for
-       * already-completed profiles whose DOB is in the
-       * current calendar month.
+       * Birthday rewards are not generated or shown during
+       * first-time profile completion. MainLayout handles those
+       * separately for completed profiles.
        */
 
+      const profileComplete =
+        Boolean(data.email?.trim()) &&
+        Boolean(data.date_of_birth);
 
-      toast.success(
-        fieldsRemaining > 1
-          ? "Profile details saved successfully."
-          : "Profile detail saved successfully."
+      const {
+        data: rewardAfter,
+        error: rewardAfterError,
+      } = await supabase.rpc(
+        "get_my_profile_completion_bonus_status"
       );
 
+      if (rewardAfterError) {
+        throw rewardAfterError;
+      }
 
-      localStorage.setItem(
-        DAILY_PROMPT_KEY,
-        getTodayKey()
-      );
+      const newlyRewarded =
+        !rewardBefore &&
+        Boolean(rewardAfter) &&
+        profileComplete;
 
-      onClose();
+      if (newlyRewarded) {
+        setShowProfileBonus(true);
+        return;
+      }
 
+      if (profileComplete) {
+        toast.success("Your profile is complete!");
+        localStorage.setItem(
+          DAILY_PROMPT_KEY,
+          getTodayKey()
+        );
+        onClose();
+        return;
+      }
+
+      // Prevent the profile form from reopening again today.
+      localStorage.setItem(DAILY_PROMPT_KEY, getTodayKey());
+
+      // Show wording that matches the detail the customer just saved.
+      const emailWasMissing = !currentCustomer.email?.trim();
+      const dobWasMissing = !currentCustomer.date_of_birth;
+
+      const savedField =
+        emailWasMissing && Boolean(emailToSave)
+          ? "email"
+          : dobWasMissing && Boolean(dobToSave)
+            ? "dob"
+            : "email";
+
+      setSavedProfileField(savedField);
+      setShowPartialSavePopup(true);
     } catch (error) {
       console.error(
         "Profile completion update failed:",
@@ -798,7 +831,6 @@ export default function ProfileCompletionModal({
           ? error.message
           : "Unable to update your profile."
       );
-
     } finally {
       setSaving(false);
     }
@@ -811,6 +843,15 @@ export default function ProfileCompletionModal({
       getTodayKey()
     );
 
+    onClose();
+  }
+
+  function closeProfileBonus() {
+    setShowProfileBonus(false);
+    localStorage.setItem(
+      DAILY_PROMPT_KEY,
+      getTodayKey()
+    );
     onClose();
   }
 
@@ -854,15 +895,24 @@ export default function ProfileCompletionModal({
         inset-0
         z-[100]
         flex
-        items-center
+        items-start
         justify-center
         overflow-y-auto
         overscroll-contain
+        [touch-action:pan-y]
+        [&::-webkit-scrollbar]:hidden
         bg-black/55
-        p-3
+        px-2
+        py-3
+        sm:items-center
         sm:p-4
         backdrop-blur-[3px]
       "
+      style={{
+        scrollbarWidth: "none",
+        msOverflowStyle: "none",
+        WebkitOverflowScrolling: "touch",
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-completion-title"
@@ -871,19 +921,29 @@ export default function ProfileCompletionModal({
       <div
         className="
           relative
-          my-auto
+          my-0
+          max-h-[calc(100vh-1.5rem)]
           max-h-[calc(100dvh-1.5rem)]
           w-full
           max-w-[540px]
+          shrink-0
           overflow-x-hidden
           overflow-y-auto
           overscroll-contain
-          rounded-[28px]
+          [touch-action:pan-y]
+          [&::-webkit-scrollbar]:hidden
+          rounded-[24px]
+          sm:rounded-[28px]
           border
           border-neutral-200
           bg-white
           shadow-[0_25px_80px_rgba(0,0,0,0.25)]
         "
+        style={{
+          scrollbarWidth: "none",
+          msOverflowStyle: "none",
+          WebkitOverflowScrolling: "touch",
+        }}
       >
 
         {/* Decorative top section */}
@@ -892,11 +952,13 @@ export default function ProfileCompletionModal({
             relative
             overflow-hidden
             bg-neutral-950
-            px-6
-            pb-7
-            pt-8
+            px-5
+            pb-5
+            pt-6
             text-white
             sm:px-8
+            sm:pb-7
+            sm:pt-8
           "
         >
 
@@ -1075,6 +1137,28 @@ export default function ProfileCompletionModal({
             </span>
           </div>
 
+          {/* Profile completion wallet reward */}
+          <div className="
+            relative mt-5 rounded-xl border border-[#C8A44D]/25
+            bg-[#C8A44D]/10 px-4 py-3
+          ">
+            <div className="flex items-start gap-3">
+              <Gift className="mt-0.5 h-5 w-5 shrink-0 text-[#C8A44D]" />
+              <div>
+                <p className="text-sm font-semibold text-[#E5C66E]">
+                  A Little Reward for You! ✨
+                </p>
+                <p className="mt-1 text-xs leading-5 text-white/70">
+                  Save your Email Address and Date of Birth to receive{" "}
+                  <span className="font-bold text-[#E5C66E]">
+                    ₹5 in your T&amp;M Wallet.
+                  </span>{" "}
+                  You can save these details together or separately.
+                </p>
+              </div>
+            </div>
+          </div>
+
         </div>
 
 
@@ -1082,9 +1166,11 @@ export default function ProfileCompletionModal({
         <form
           onSubmit={handleSubmit}
           className="
-            space-y-5
-            px-6
-            py-6
+            space-y-4
+            px-5
+            py-4
+            sm:space-y-5
+            sm:py-7
             sm:px-8
             sm:py-7
           "
@@ -1281,6 +1367,229 @@ export default function ProfileCompletionModal({
         </form>
 
       </div>
+
+      {/* Informational popup shown when only one profile detail is saved */}
+      {showPartialSavePopup && (
+        <div
+          className="
+            fixed inset-0 z-[120]
+            flex items-center justify-center
+            bg-black/75 p-4 backdrop-blur-md
+          "
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-partial-save-title"
+        >
+          <div className="
+            relative w-full max-w-[420px]
+            overflow-hidden rounded-[28px]
+            border border-[#C8A44D]/50
+            bg-neutral-950 px-7 py-9
+            text-center text-white
+            shadow-[0_25px_90px_rgba(0,0,0,0.5)]
+          ">
+            <button
+              type="button"
+              onClick={() => {
+                setShowPartialSavePopup(false);
+                onClose();
+              }}
+              aria-label="Close profile information popup"
+              className="
+                absolute right-4 top-4 flex h-9 w-9
+                items-center justify-center rounded-full
+                border border-white/15 text-white/70
+                transition hover:bg-white/10
+              "
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="
+              mx-auto flex h-20 w-20 items-center justify-center
+              rounded-full border border-[#C8A44D]/50
+              bg-[#C8A44D]/10
+            ">
+              <Check className="h-9 w-9 text-[#D9B85F]" />
+            </div>
+
+            <p className="
+              mt-6 text-[10px] font-semibold uppercase
+              tracking-[0.3em] text-[#C8A44D]
+            ">
+              A Little Something From T&amp;M Jewels
+            </p>
+
+            <h2
+              id="profile-partial-save-title"
+              className="mt-3 text-2xl font-semibold tracking-tight"
+            >
+              {savedProfileField === "email"
+                ? "Email Saved Successfully!"
+                : "Birthday Saved Successfully!"}
+            </h2>
+
+            <p className="mt-3 text-sm leading-6 text-white/65">
+              {savedProfileField === "email" ? (
+                <>
+                  Your email address has been saved successfully. You can add
+                  your Date of Birth anytime from{" "}
+                  <span className="font-semibold text-white">
+                    My Account → Edit Profile
+                  </span>.
+                </>
+              ) : (
+                <>
+                  Your Date of Birth has been saved successfully. You can add
+                  your Email Address anytime from{" "}
+                  <span className="font-semibold text-white">
+                    My Account → Edit Profile
+                  </span>.
+                </>
+              )}
+            </p>
+
+            <div className="
+              mt-6 rounded-2xl border border-[#C8A44D]/40
+              bg-[#C8A44D]/10 px-5 py-5
+            ">
+              <Gift className="mx-auto h-6 w-6 text-[#D9B85F]" />
+              <p className="mt-3 text-sm leading-6 text-white/80">
+                Complete both details to receive{" "}
+                <span className="font-bold text-[#E5C66E]">
+                  ₹5 in your T&amp;M Wallet.
+                </span>
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowPartialSavePopup(false);
+                onClose();
+              }}
+              className="
+                mt-7 h-12 w-full rounded-xl
+                bg-[#C8A44D] font-semibold text-neutral-950
+                transition hover:bg-[#D9B85F]
+              "
+            >
+              Continue Shopping ✨
+            </button>
+
+            <p className="mt-4 text-xs text-white/40">
+              You can complete your profile whenever you&apos;re ready. 💛
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* One-time profile completion reward popup */}
+      {showProfileBonus && (
+        <div
+          className="
+            fixed inset-0 z-[120]
+            flex items-center justify-center
+            bg-black/75 p-4 backdrop-blur-md
+          "
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-bonus-title"
+        >
+          <div className="
+            relative w-full max-w-[420px]
+            overflow-hidden rounded-[28px]
+            border border-[#C8A44D]/50
+            bg-neutral-950 px-7 py-9
+            text-center text-white
+            shadow-[0_25px_90px_rgba(0,0,0,0.5)]
+          ">
+            <button
+              type="button"
+              onClick={closeProfileBonus}
+              aria-label="Close reward popup"
+              className="
+                absolute right-4 top-4 flex h-9 w-9
+                items-center justify-center rounded-full
+                border border-white/15 text-white/70
+                transition hover:bg-white/10
+              "
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="
+              mx-auto flex h-20 w-20 items-center justify-center
+              rounded-full border border-[#C8A44D]/50
+              bg-[#C8A44D]/10
+            ">
+              <Sparkles className="h-9 w-9 text-[#D9B85F]" />
+            </div>
+
+            <p className="
+              mt-6 text-[10px] font-semibold uppercase
+              tracking-[0.3em] text-[#C8A44D]
+            ">
+              A Little Something From T&amp;M Jewels
+            </p>
+
+            <h2
+              id="profile-bonus-title"
+              className="mt-3 text-3xl font-semibold tracking-tight"
+            >
+              Profile Complete!
+            </h2>
+
+            <p className="mt-2 text-sm text-white/60">
+              Thank you for completing your T&amp;M profile.
+              Here&apos;s a little gift from us!
+            </p>
+
+            <div className="
+              mt-7 rounded-2xl border border-[#C8A44D]/40
+              bg-[#C8A44D]/10 px-5 py-6
+            ">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-[#C8A44D]">
+                Your Reward
+              </p>
+              <p className="mt-2 text-5xl font-bold text-[#E5C66E]">
+                +₹5
+              </p>
+              <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/60">
+                Added to your T&amp;M Wallet
+              </p>
+            </div>
+
+            <div className="mt-5 space-y-3 text-left text-sm">
+              <div className="flex items-center gap-3">
+                <Check className="h-4 w-4 text-[#D9B85F]" />
+                <span>Email address saved</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <Check className="h-4 w-4 text-[#D9B85F]" />
+                <span>Date of Birth saved</span>
+              </div>
+            </div>
+
+            <p className="mt-5 text-xs leading-5 text-white/50">
+              Thank you for being a part of our T&amp;M family.
+              Keep shopping and keep sparkling! ✨
+            </p>
+
+            <button
+              type="button"
+              onClick={closeProfileBonus}
+              className="
+                mt-7 h-12 w-full rounded-xl
+                bg-[#C8A44D] font-semibold text-neutral-950
+                transition hover:bg-[#D9B85F]
+              "
+            >
+              Lovely! Let&apos;s Shop ✨
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   );

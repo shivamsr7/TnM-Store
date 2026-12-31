@@ -56,6 +56,9 @@ import {
 const BIRTHDAY_PROMPT_KEY =
   "tnm_birthday_coupon_prompt_date";
 
+const DAILY_PROMPT_KEY =
+  "tnm_profile_completion_prompt_date";
+
 
 function getTodayKey() {
   const now = new Date();
@@ -95,6 +98,47 @@ export default function MainLayout() {
     profilePromptOpen,
     setProfilePromptOpen,
   ] = useState(false);
+
+
+  // Keep the automatic profile/birthday prompts behind the OTP
+  // success dialog. AuthDialog broadcasts when that dialog opens/closes.
+  const [
+    authSuccessDialogOpen,
+    setAuthSuccessDialogOpen,
+  ] = useState(false);
+
+
+  useEffect(() => {
+    function handleAuthSuccessDialogOpen() {
+      setAuthSuccessDialogOpen(true);
+    }
+
+    function handleAuthSuccessDialogClose() {
+      setAuthSuccessDialogOpen(false);
+    }
+
+    window.addEventListener(
+      "tnm:auth-success-dialog-open",
+      handleAuthSuccessDialogOpen
+    );
+
+    window.addEventListener(
+      "tnm:auth-success-dialog-close",
+      handleAuthSuccessDialogClose
+    );
+
+    return () => {
+      window.removeEventListener(
+        "tnm:auth-success-dialog-open",
+        handleAuthSuccessDialogOpen
+      );
+
+      window.removeEventListener(
+        "tnm:auth-success-dialog-close",
+        handleAuthSuccessDialogClose
+      );
+    };
+  }, []);
 
 
   const [
@@ -194,6 +238,11 @@ export default function MainLayout() {
 
     }
 
+    // The OTP success dialog must be dismissed before profile completion.
+    if (authSuccessDialogOpen) {
+      return;
+    }
+
 
     /*
      * Wait 2.5 seconds after customer becomes available.
@@ -202,7 +251,13 @@ export default function MainLayout() {
     const timer =
       window.setTimeout(() => {
 
+        const alreadyPromptedToday =
+          localStorage.getItem(
+            DAILY_PROMPT_KEY
+          ) === getTodayKey();
+
         if (
+          !alreadyPromptedToday &&
           shouldShowProfileCompletionPrompt(
             customer
           )
@@ -226,6 +281,7 @@ export default function MainLayout() {
   }, [
     customer,
     authLoading,
+    authSuccessDialogOpen,
   ]);
 
 
@@ -246,6 +302,10 @@ export default function MainLayout() {
 
       return;
 
+    }
+
+    if (authSuccessDialogOpen) {
+      return;
     }
 
 
@@ -425,6 +485,7 @@ export default function MainLayout() {
   }, [
     customer,
     authLoading,
+    authSuccessDialogOpen,
   ]);
 
 
