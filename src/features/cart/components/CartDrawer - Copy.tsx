@@ -44,7 +44,7 @@ import {
   useUnlockCoupon,
 } from "@/features/coupons/hooks/useUnlockCoupon";
 
-import CheckoutDialog from "@/features/checkout/components/CheckoutDialog_1";
+import CheckoutDialog from "@/features/checkout/components/CheckoutDialog";
 
 import {
   useQuery,
