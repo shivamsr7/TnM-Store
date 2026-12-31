@@ -16,6 +16,7 @@ import {
 
 import {
   Link,
+  Navigate,
 } from "react-router-dom";
 
 import {
@@ -344,6 +345,7 @@ export default function WalletPage() {
 
   const {
     customer,
+    loading: authLoading,
   } = useAuth();
 
 
@@ -556,6 +558,23 @@ export default function WalletPage() {
 
   const balance =
     wallet?.balance_paise || 0;
+
+
+  /*
+   * Wait for AuthContext to finish restoring/checking the
+   * session before deciding whether this page is accessible.
+   */
+  if (authLoading) {
+    return null;
+  }
+
+  /*
+   * Close the Wallet page immediately after logout.
+   * This also prevents reopening it with browser Back.
+   */
+  if (!customer?.id) {
+    return <Navigate to="/" replace />;
+  }
 
 
   /* =======================================================
