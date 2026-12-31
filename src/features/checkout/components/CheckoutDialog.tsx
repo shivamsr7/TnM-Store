@@ -271,7 +271,7 @@ export default function CheckoutDialog({
   const [
     memberUpgradeReason,
     setMemberUpgradeReason,
-  ] = useState<"special_price" | "coupon">("special_price");
+  ] = useState<"special_price" | "coupon" | "cashback">("special_price");
 
   const [
     memberUpgradeSubmitting,
@@ -3029,7 +3029,7 @@ export default function CheckoutDialog({
     });
 
   function openMemberUpgradeDialog(
-    reason: "special_price" | "coupon"
+    reason: "special_price" | "coupon" | "cashback"
   ) {
     setMemberUpgradeReason(reason);
     setMemberUpgradeDialogOpen(true);
@@ -3051,19 +3051,6 @@ export default function CheckoutDialog({
         "Please verify your mobile number before becoming a member."
       );
       setMemberUpgradeDialogOpen(false);
-      return;
-    }
-
-    // Membership activation reuses the OTP-verified checkout session.
-    // Never ask the customer to sign in or verify the same number again.
-    if (
-      !guestOtpVerified &&
-      !customer?.auth_user_id &&
-      !guestCustomerDraft?.auth_user_id
-    ) {
-      setBuyNowCouponError(
-        "Please verify your mobile number with OTP before activating membership."
-      );
       return;
     }
 
@@ -6742,6 +6729,73 @@ playEarnWalletAmountPaise:
                     </div>
                   )}
 
+                  {/* MEMBER CASHBACK / GUEST MEMBERSHIP UPGRADE */}
+                  {!(customer?.customer_type === "member" && customer?.auth_user_id) && (
+                    isGuestCheckoutCustomer ? (
+                      <button
+                        type="button"
+                        onClick={() => openMemberUpgradeDialog("cashback")}
+                        className="group relative w-full overflow-hidden rounded-2xl border border-[#D8C28A] bg-gradient-to-br from-[#FFFCF5] via-[#FBF6E9] to-[#F4EBD5] p-4 text-left shadow-[0_3px_14px_rgba(138,106,37,0.07)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B99745] hover:shadow-[0_7px_20px_rgba(138,106,37,0.13)] active:translate-y-0"
+                      >
+                        <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-[#D8C28A]/15 blur-2xl" />
+
+                        <div className="relative flex items-start gap-3">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D8C28A]/70 bg-white/80 text-xl shadow-sm">
+                            ✨
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9A7934]">
+                                T&amp;M Privileges
+                              </span>
+                              <span className="rounded-full border border-[#D8C28A]/70 bg-white/70 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#8A6A25]">
+                                Exclusive
+                              </span>
+                            </div>
+
+                            <p className="text-[15px] font-semibold leading-snug text-[#4B3B1B]">
+                              Make every order more rewarding
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed text-[#71664F]">
+                              Become a T&amp;M Member and enjoy benefits made just for you.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="relative mt-3 flex flex-wrap gap-1.5">
+                          <span className="rounded-full border border-[#D8C28A]/50 bg-white/65 px-2.5 py-1 text-[10px] font-medium text-[#715A27]">
+                            Cashback
+                          </span>
+                          <span className="rounded-full border border-[#D8C28A]/50 bg-white/65 px-2.5 py-1 text-[10px] font-medium text-[#715A27]">
+                            Special prices
+                          </span>
+                          <span className="rounded-full border border-[#D8C28A]/50 bg-white/65 px-2.5 py-1 text-[10px] font-medium text-[#715A27]">
+                            Early access
+                          </span>
+                        </div>
+
+                        <div className="relative mt-3 flex items-center justify-between rounded-xl bg-[#8A6A25] px-3.5 py-2.5 text-white shadow-sm transition-colors group-hover:bg-[#76591F]">
+                          <span className="text-xs font-semibold tracking-wide">
+                            Become a Member
+                          </span>
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15 text-sm transition-transform group-hover:translate-x-0.5">
+                            →
+                          </span>
+                        </div>
+                      </button>
+                    ) : (
+                      <div className="rounded-xl border border-[#C8A44D]/30 bg-[#C8A44D]/[0.07] px-3 py-2.5">
+                        <p className="text-sm font-semibold text-[#8A6A25]">
+                          Unlock Member-Exclusive Cashback
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">
+                          Sign in or create an account to enjoy exclusive cashback and member benefits.
+                        </p>
+                      </div>
+                    )
+                  )}
+
                   {/* GIFT WRAP */}
                   {step !== "payment" && giftWrapSettings?.enabled && (
                     <div className="rounded-xl border border-neutral-200 bg-white px-3 py-3">
@@ -6781,46 +6835,6 @@ playEarnWalletAmountPaise:
                           maxLength={250}
                           className="mt-3 w-full resize-none rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-[#C8A44D]"
                         />
-                      )}
-                    </div>
-                  )}
-
-                  {/* MEMBER CASHBACK MESSAGE + ONE-TAP MEMBERSHIP ACTIVATION */}
-                  {!(customer?.customer_type === "member" && customer?.auth_user_id) && (
-                    <div className="rounded-xl border border-[#C8A44D]/30 bg-[#C8A44D]/[0.07] px-3 py-3">
-                      <p className="text-sm font-semibold text-[#8A6A25]">
-                        Unlock Member-Exclusive Cashback
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">
-                        Your mobile number is already OTP-verified. Become a T&amp;M Member now to unlock eligible cashback and member benefits.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleMemberUpgradeFromDialog}
-                        disabled={
-                          memberUpgradeSubmitting ||
-                          (!guestOtpVerified &&
-                            !customer?.auth_user_id &&
-                            !guestCustomerDraft?.auth_user_id)
-                        }
-                        className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-[#C8A44D]/40 bg-[#fffaf0] px-4 py-3 text-sm font-semibold text-[#80651d] shadow-sm transition hover:bg-[#fbf3df] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {memberUpgradeSubmitting ? (
-                          <>
-                            <Loader2 size={14} className="animate-spin" />
-                            Activating membership...
-                          </>
-                        ) : (
-                          <>
-                            Become a Member &amp; Use
-                            <span aria-hidden="true">→</span>
-                          </>
-                        )}
-                      </button>
-                      {memberUpgradeSuccess && (
-                        <p className="mt-2 text-xs font-medium text-green-700">
-                          Your T&amp;M Membership is active.
-                        </p>
                       )}
                     </div>
                   )}
@@ -10221,7 +10235,11 @@ playEarnWalletAmountPaise:
             ) : (
               <>
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#C8A44D]/10 text-2xl">
-                  {memberUpgradeReason === "coupon" ? "🎟️" : "✨"}
+                  {memberUpgradeReason === "coupon"
+                    ? "🎟️"
+                    : memberUpgradeReason === "cashback"
+                      ? "👑"
+                      : "✨"}
                 </div>
 
                 <h3
@@ -10237,13 +10255,17 @@ playEarnWalletAmountPaise:
                 >
                   {memberUpgradeReason === "coupon"
                     ? "This coupon is for Members"
-                    : "Unlock the Member Price"}
+                    : memberUpgradeReason === "cashback"
+                      ? "Unlock Exclusive Member Benefits"
+                      : "Unlock the Member Price"}
                 </h3>
 
                 <p className="mx-auto mt-2 max-w-[330px] text-center text-sm leading-5 text-neutral-500">
                   {memberUpgradeReason === "coupon"
                     ? "This coupon is available to T&M Members. Become a Member now and we'll apply it for you."
-                    : "This product has an exclusive Member price. Become a T&M Member to unlock the special price."}
+                    : memberUpgradeReason === "cashback"
+                      ? "Become a T&M Member to enjoy exclusive cashback, special discounts, members-only offers and early access."
+                      : "This product has an exclusive Member price. Become a T&M Member to unlock the special price."}
                 </p>
 
                 <div className="mt-5 rounded-2xl bg-[#fffaf0] px-4 py-3 text-center text-xs leading-5 text-[#80651d]">

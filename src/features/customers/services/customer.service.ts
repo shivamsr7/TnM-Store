@@ -41,20 +41,13 @@ export async function getCustomerByPhone(
     normalizePhone(phone);
 
 
-  console.log(
-    "[T&M AUTH] Phone:",
-    normalizedPhone
-  );
-
+  
 
   if (
     normalizedPhone.length !== 10
   ) {
 
-    console.log(
-      "[T&M AUTH] Invalid phone"
-    );
-
+    
     return null;
 
   }
@@ -77,11 +70,7 @@ export async function getCustomerByPhone(
     authError
   ) {
 
-    console.error(
-      "[T&M AUTH] Auth user query error:",
-      authError
-    );
-
+    
     throw authError;
 
   }
@@ -100,10 +89,7 @@ export async function getCustomerByPhone(
     !authUser
   ) {
 
-    console.log(
-      "[T&M AUTH] No authenticated user"
-    );
-
+    
     return null;
 
   }
@@ -147,11 +133,7 @@ export async function getCustomerByPhone(
     error
   ) {
 
-    console.error(
-      "[T&M AUTH] Customer query error:",
-      error
-    );
-
+    
     throw error;
 
   }
@@ -168,10 +150,7 @@ export async function getCustomerByPhone(
     data.length === 0
   ) {
 
-    console.log(
-      "[T&M AUTH] No active customer found"
-    );
-
+    
     return null;
 
   }
@@ -187,23 +166,11 @@ export async function getCustomerByPhone(
     data[0];
 
 
-  console.log(
-    "[T&M AUTH] Customer found:",
-    customer.id
-  );
+  
 
+  
 
-  console.log(
-    "[T&M AUTH] Customer phone:",
-    customer.phone
-  );
-
-
-  console.log(
-    "[T&M AUTH] Deleted at:",
-    customer.deleted_at
-  );
-
+  
 
   return customer;
 
@@ -278,11 +245,7 @@ export async function createCustomer(
     authError
   ) {
 
-    console.error(
-      "[T&M AUTH] Auth user query error:",
-      authError
-    );
-
+    
     throw authError;
 
   }
@@ -353,11 +316,42 @@ export async function createCustomer(
     error
   ) {
 
-    console.error(
-      "[T&M AUTH] Create customer error:",
-      error
-    );
+    /*
+     * A Guest row may already exist for this phone but remain
+     * invisible to getCustomerByPhone(), which intentionally
+     * resolves customers through the current Auth user ID.
+     *
+     * If the active-phone unique constraint rejects this insert,
+     * use the secure Guest → Member RPC. It verifies auth.uid()
+     * and the verified phone, then upgrades the existing row
+     * instead of creating a duplicate customer.
+     */
+    const isActivePhoneConflict =
+      error.code === "23505" &&
+      String(error.message || "").includes(
+        "customers_phone_unique_active"
+      );
 
+    if (isActivePhoneConflict) {
+      
+      await upgradeGuestToMember(normalizedPhone);
+
+      // The upgrade RPC links the existing row to auth.uid().
+      // Resolve and return the now-authenticated customer so
+      // callers can continue referral and login handling.
+      const upgradedCustomer =
+        await getCustomerByPhone(normalizedPhone);
+
+      if (upgradedCustomer) {
+        return upgradedCustomer;
+      }
+
+      throw new Error(
+        "Your existing customer record was upgraded, but we could not refresh your account. Please try logging in again."
+      );
+    }
+
+    
     throw error;
 
   }
@@ -475,11 +469,7 @@ export async function createGuestCustomer(
     error
   ) {
 
-    console.error(
-      "[T&M GUEST] Create guest customer error:",
-      error
-    );
-
+    
     throw new Error(
       error.message ||
       "Unable to continue as guest. Please try again."
@@ -499,11 +489,7 @@ export async function createGuestCustomer(
   }
 
 
-  console.log(
-    "[T&M GUEST] Guest customer created:",
-    data.id
-  );
-
+  
 
   return data;
 
@@ -547,11 +533,7 @@ export async function sendGuestOtp(
   if (
     error
   ) {
-    console.error(
-      "[T&M GUEST] Send OTP failed:",
-      error
-    );
-
+    
     throw new Error(
       error.message ||
       "Unable to send OTP. Please try again."
@@ -642,11 +624,7 @@ export async function verifyGuestOtp(
   if (
     error
   ) {
-    console.error(
-      "[T&M GUEST] OTP verification failed:",
-      error
-    );
-
+    
     throw new Error(
       error.message ||
       "Invalid OTP. Please try again."
@@ -676,11 +654,7 @@ export async function verifyGuestOtp(
   if (
     verificationError
   ) {
-    console.error(
-      "[T&M GUEST] Guest phone verification RPC failed:",
-      verificationError
-    );
-
+    
     throw new Error(
       verificationError.message ||
       "Unable to verify your guest checkout phone number."
@@ -764,11 +738,7 @@ export async function upgradeGuestToMember(
     error
   ) {
 
-    console.error(
-      "[T&M MEMBER] Guest upgrade failed:",
-      error
-    );
-
+    
     throw new Error(
       error.message ||
       "Unable to activate your T&M Member account. Please try again."
@@ -787,11 +757,7 @@ export async function upgradeGuestToMember(
 
   }
 
-  console.log(
-    "[T&M MEMBER] Guest upgraded successfully:",
-    data.customer_id
-  );
-
+  
   return data;
 
 }
