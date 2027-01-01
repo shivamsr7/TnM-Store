@@ -22,6 +22,36 @@ type GameResult = {
   remaining_chances: number;
 };
 
+function getWinningDetails(numbers: [number, number, number]) {
+  const [a, b, c] = numbers;
+
+  if (a === 7 && b === 7 && c === 7) {
+    return {
+      title: "Jackpot!",
+      description: "You matched 777 and unlocked the top reward!",
+    };
+  }
+
+  if (a === b && b === c) {
+    return {
+      title: "Triple Match!",
+      description: "Three identical digits — that's a triple match!",
+    };
+  }
+
+  if ((b === a + 1 && c === b + 1) || (b === a - 1 && c === b - 1)) {
+    return {
+      title: "Sequence Match!",
+      description: "Your digits landed in a perfect ascending or descending sequence!",
+    };
+  }
+
+  return {
+    title: "Double Match!",
+    description: "Two matching digits earned you a reward!",
+  };
+}
+
 type SlotReelProps = {
   value: number | null;
   spinning: boolean;
@@ -213,11 +243,15 @@ function CelebrationParticles() {
 
 type WinPopupProps = {
   rewardPaise: number;
+  title: string;
+  description: string;
   onClose: () => void;
 };
 
 function WinPopup({
   rewardPaise,
+  title,
+  description,
   onClose,
 }: WinPopupProps) {
   const reward = (rewardPaise / 100).toLocaleString(
@@ -259,18 +293,18 @@ function WinPopup({
             </div>
 
             <p className="mt-5 text-[11px] font-black uppercase tracking-[0.32em] text-[#a06a16]">
-              Jackpot
+              REWARD UNLOCKED
             </p>
 
             <h2
               id="three-numbers-win-title"
               className="mt-2 text-3xl font-black tracking-tight text-gray-950 sm:text-4xl"
             >
-              You Won! 🎊
+              {title} 🎊
             </h2>
 
             <p className="mt-2 text-sm text-gray-500">
-              All three numbers matched.
+              {description}
             </p>
 
             <div className="mt-6">
@@ -334,11 +368,11 @@ function LossPopup({
             id="three-numbers-loss-title"
             className="mt-5 text-2xl font-black text-gray-950"
           >
-            Better Luck Next Time!
+            No Reward This Round
           </h2>
 
           <p className="mt-2 text-sm leading-6 text-gray-500">
-            The numbers didn't match this time.
+            No reward was credited for this round.
           </p>
 
           <div className="mt-4 inline-flex rounded-full bg-purple-50 px-4 py-2 text-xs font-bold text-purple-700">
@@ -822,8 +856,8 @@ export default function ThreeNumbersGame() {
             </h1>
 
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
-              Pull the lever and match all three numbers
-              to win a reward.
+              Pull the lever and match a winning number pattern
+              to earn a Play & Earn reward.
             </p>
           </div>
 
@@ -1022,15 +1056,27 @@ export default function ThreeNumbersGame() {
                   <div className="text-4xl">🎉</div>
 
                   <p className="mt-3 text-[10px] font-black uppercase tracking-[0.3em] text-[#a06a16]">
-                    Jackpot
+                    {getWinningDetails([
+                      gameResult.number_1,
+                      gameResult.number_2,
+                      gameResult.number_3,
+                    ]).title}
                   </p>
 
                   <h2 className="mt-2 text-3xl font-black text-gray-950">
-                    You Won!
+                    {getWinningDetails([
+                      gameResult.number_1,
+                      gameResult.number_2,
+                      gameResult.number_3,
+                    ]).title}
                   </h2>
 
                   <p className="mt-2 text-sm text-gray-500">
-                    All three numbers matched.
+                    {getWinningDetails([
+                      gameResult.number_1,
+                      gameResult.number_2,
+                      gameResult.number_3,
+                    ]).description}
                   </p>
 
                   <p className="mt-4 text-5xl font-black text-[#c52663]">
@@ -1049,11 +1095,11 @@ export default function ThreeNumbersGame() {
                   <div className="text-4xl">🎰</div>
 
                   <h2 className="mt-3 text-2xl font-black text-gray-950">
-                    Better Luck Next Time!
+                    No Reward This Round
                   </h2>
 
                   <p className="mt-2 text-sm leading-6 text-gray-500">
-                    Your numbers didn't match this time.
+                    No reward was credited for this round.
                   </p>
 
                   <p className="mt-4 text-xs font-bold text-purple-600">
@@ -1089,6 +1135,16 @@ export default function ThreeNumbersGame() {
         gameResult.reward_paise > 0 && (
           <WinPopup
             rewardPaise={gameResult.reward_paise}
+            title={getWinningDetails([
+              gameResult.number_1,
+              gameResult.number_2,
+              gameResult.number_3,
+            ]).title}
+            description={getWinningDetails([
+              gameResult.number_1,
+              gameResult.number_2,
+              gameResult.number_3,
+            ]).description}
             onClose={() => setShowWinPopup(false)}
           />
         )}

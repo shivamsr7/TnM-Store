@@ -92,7 +92,7 @@ const GAME_META: Record<
     icon: "🎰",
     title: "3 Numbers",
     description:
-      "Pull the lever and match all three numbers to win.",
+      "Spin the reels, match a winning combination and earn Play & Earn rewards.",
     accent: "pink",
     actionLabel: "Play Now",
     badge: "Live Now",
@@ -620,6 +620,45 @@ export default function PlayEarnPage() {
     return `${days} ${days === 1 ? "day" : "days"}`;
   };
 
+  const threeNumbersSetting = gameSettings.find(
+    (game) => game.game_key === "three_numbers",
+  );
+
+  const threeNumbersCardDescription = (() => {
+    const config = threeNumbersSetting?.reward_config ?? {};
+    const amount = (key: string) => {
+      const value = Number(config[key] ?? 0);
+      return Number.isFinite(value) && value > 0
+        ? formatRupees(value)
+        : null;
+    };
+
+    const combinations = [
+      amount("jackpot_777_paise")
+        ? `777 for ${amount("jackpot_777_paise")}`
+        : null,
+      amount("triple_paise")
+        ? `another triple for ${amount("triple_paise")}`
+        : null,
+      amount("sequence_paise")
+        ? `a sequence for ${amount("sequence_paise")}`
+        : null,
+      amount("double_paise")
+        ? `a pair for ${amount("double_paise")}`
+        : null,
+    ].filter((item): item is string => Boolean(item));
+
+    const dailyLimit = threeNumbersSetting?.daily_limit;
+    const playText =
+      dailyLimit === null || dailyLimit === undefined
+        ? "Play"
+        : `Play ${dailyLimit} times a day`;
+
+    return combinations.length
+      ? `${playText}, match a winning combination: ${combinations.join(", ")}.`
+      : "Spin the reels and match a winning combination to earn rewards.";
+  })();
+
   const gameRuleItems = (
     Object.keys(GAME_META) as GameKey[]
   )
@@ -655,28 +694,37 @@ export default function PlayEarnPage() {
           ? "Scratch your card to reveal a reward from the current prize pool."
           : gameKey === "three_numbers"
             ? (() => {
-                const config = setting?.reward_config;
-                const rewards =
-                  config &&
-                  typeof config === "object" &&
-                  "rewards" in config &&
-                  config.rewards &&
-                  typeof config.rewards === "object"
-                    ? config.rewards as Record<string, unknown>
-                    : {};
+                const config = setting?.reward_config ?? {};
+                const amount = (key: string) => {
+                  const value = Number(config[key] ?? 0);
+                  return Number.isFinite(value) && value > 0
+                    ? formatRupees(value)
+                    : null;
+                };
 
-                const values = Object.values(rewards)
-                  .map((value) => Number(value))
-                  .filter((value) => Number.isFinite(value) && value > 0);
+                const rewardParts = [
+                  amount("jackpot_777_paise")
+                    ? `777 jackpot: ${amount("jackpot_777_paise")}`
+                    : null,
+                  amount("triple_paise")
+                    ? `any other triple: ${amount("triple_paise")}`
+                    : null,
+                  amount("sequence_paise")
+                    ? `consecutive sequence: ${amount("sequence_paise")}`
+                    : null,
+                  amount("double_paise")
+                    ? `two matching digits: ${amount("double_paise")}`
+                    : null,
+                ].filter((part): part is string => Boolean(part));
 
-                if (values.length === 0) {
-                  return "Winning reward is ₹50.";
-                }
+                const dailyBudget = amount("daily_budget_paise");
+                const rewardRules = rewardParts.length
+                  ? `Rewards — ${rewardParts.join("; ")}.`
+                  : "Rewards are currently not configured.";
 
-                const unique = [...new Set(values)];
-                return `Winning reward: ${unique
-                  .map((value) => `₹${(value / 100).toFixed(0)}`)
-                  .join(" / ")}.`;
+                return dailyBudget
+                  ? `${rewardRules} Daily total payout budget: ${dailyBudget}.`
+                  : rewardRules;
               })()
             : "Rewards are based on the current game configuration.";
 
@@ -1147,7 +1195,7 @@ export default function PlayEarnPage() {
                         icon={meta.icon}
                         title={meta.title}
                         description={
-                          meta.description
+                          threeNumbersCardDescription
                         }
                         badge={
                           meta.badge
