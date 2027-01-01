@@ -35,6 +35,7 @@ import {
   Gamepad2,
   Sun,
   Moon,
+  Users,
 } from "lucide-react";
 
 import {
@@ -906,7 +907,112 @@ export default function AccountDashboard() {
             </Link>
 
 
+{/* =================================================
+    REFER & EARN
+================================================== */}
 
+<Link
+  to="/account/referrals"
+  className="
+    group
+    relative
+    overflow-hidden
+    rounded-2xl
+    border
+    border-[#C8A44D]/40
+    bg-[var(--account-surface)]
+    p-4
+    transition-all
+    duration-300
+    hover:border-[#C8A44D]/70
+    hover:bg-[var(--account-surface-hover)]
+    active:scale-[0.98]
+  "
+>
+  <div
+    className="
+      pointer-events-none
+      absolute
+      -right-8
+      -top-8
+      h-24
+      w-24
+      rounded-full
+      bg-[#C8A44D]/10
+      blur-2xl
+    "
+  />
+
+  <div
+    className="
+      relative
+      flex
+      items-start
+      justify-between
+      gap-2
+    "
+  >
+    <div
+      className="
+        flex
+        h-10
+        w-10
+        items-center
+        justify-center
+        rounded-xl
+        bg-[#C8A44D]/10
+        text-[#C8A44D]
+      "
+    >
+      <Users size={19} />
+    </div>
+
+    <ChevronRight
+      size={17}
+      className="
+        text-[var(--account-muted)]
+        transition-colors
+        group-hover:text-[#C8A44D]
+      "
+    />
+  </div>
+
+  <p
+    className="
+      relative
+      mt-4
+      text-sm
+      font-semibold
+      text-[var(--account-text)]
+    "
+  >
+    Refer & Earn
+  </p>
+
+  <p
+    className="
+      relative
+      mt-1
+      text-[11px]
+      leading-4
+      text-[var(--account-muted)]
+    "
+  >
+    Invite friends and earn rewards together
+  </p>
+
+  <p
+    className="
+      relative
+      mt-2
+      text-[10px]
+      font-medium
+      text-[#C8A44D]
+    "
+  >
+    Share the love ✨
+  </p>
+</Link>
 
             {/* =================================================
                 WISHLIST

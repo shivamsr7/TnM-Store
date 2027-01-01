@@ -94,6 +94,9 @@ import MomentPage
 
   import BirthdayDay02 from "@/features/birthday/BirthdayDay02";
 
+  import CustomerReferralPage
+  from "@/features/referralProgram/pages/CustomerReferralPage";
+
 export default function AppRouter() {
 
   return (
@@ -311,6 +314,12 @@ export default function AppRouter() {
   path="/account/review-earn"
   element={
     <ReviewEarnPage />
+  }
+/>
+<Route
+  path="/account/referrals"
+  element={
+    <CustomerReferralPage />
   }
 />
           {/* =================================================
