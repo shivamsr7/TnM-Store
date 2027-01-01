@@ -84,6 +84,65 @@ function getStatus(status: string) {
   }
 }
 
+function ReceivedReferralReward({
+  transaction,
+}: {
+  transaction: CustomerReferralTransaction;
+}) {
+  const status = getStatus(transaction.status);
+  const reward = formatReward(
+    transaction.referred_reward_enabled,
+    transaction.referred_reward_type,
+    transaction.referred_reward_amount
+  );
+
+  const isRewarded =
+    transaction.status === "rewarded" ||
+    transaction.status === "completed";
+
+  return (
+    <div className="rounded-2xl border border-[#C8A44D]/20 bg-[#C8A44D]/[0.04] p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#C8A44D]/30 bg-[#C8A44D]/10 text-[#C8A44D]">
+            <Gift size={18} />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-white">
+              Your Welcome Reward
+            </h3>
+            <p className="mt-1 text-xs text-neutral-400">
+              Referral code applied on {formatDate(transaction.created_at)}
+            </p>
+          </div>
+        </div>
+
+        <span
+          className={`w-fit rounded-full border px-2.5 py-1 text-[10px] font-semibold ${status.className}`}
+        >
+          {status.label}
+        </span>
+      </div>
+
+      <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
+        <p className="text-xs text-neutral-400">Your referral reward</p>
+        <p className="mt-1 text-lg font-semibold text-[#C8A44D]">
+          {reward}
+        </p>
+        <p className="mt-2 text-xs leading-5 text-neutral-400">
+          {isRewarded
+            ? `Your reward was credited${transaction.rewarded_at ? ` on ${formatDate(transaction.rewarded_at)}` : ""}.`
+            : transaction.status === "cancelled"
+              ? "This referral is not eligible for a reward."
+              : !transaction.referred_reward_enabled || transaction.referred_reward_amount <= 0
+                ? "No welcome reward was configured for this referral."
+                : "Your reward will be unlocked when your first qualifying order is delivered."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function ReferralHistoryItem({
   transaction,
 }: {
@@ -451,6 +510,21 @@ export default function CustomerReferralPage() {
                 <p className="mt-1 text-xs text-neutral-400">Wallet earned</p>
               </div>
             </section>
+
+            {data?.receivedTransactions.length ? (
+              <section className="mt-6">
+                <div className="mb-3 flex items-center gap-2">
+                  <Gift size={18} className="text-[#C8A44D]" />
+                  <h2 className="text-lg font-semibold">Your Referral Reward</h2>
+                </div>
+                {data.receivedTransactions.map((transaction) => (
+                  <ReceivedReferralReward
+                    key={transaction.id}
+                    transaction={transaction}
+                  />
+                ))}
+              </section>
+            ) : null}
 
             <section className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-[#0D0D0D]">
               <div className="border-b border-white/10 p-5">

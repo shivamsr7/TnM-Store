@@ -183,6 +183,91 @@ export default function AccountDashboard() {
     setWalletLoading,
   ] = useState(true);
 
+  // =========================================================
+  // REVIEW & EARN REWARD SETTINGS
+  // =========================================================
+
+  const [
+    reviewRewardSettings,
+    setReviewRewardSettings,
+  ] = useState<{
+    enabled: boolean;
+    text_reward_paise: number;
+    image_reward_paise: number;
+    video_reward_paise: number;
+  } | null>(null);
+
+  const [
+    reviewRewardLoading,
+    setReviewRewardLoading,
+  ] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadReviewRewardSettings() {
+      try {
+        const { data, error } = await supabase.rpc(
+          "customer_get_review_wallet_reward_settings"
+        );
+
+        if (error) {
+          throw error;
+        }
+
+        if (!mounted) return;
+
+        setReviewRewardSettings(
+          data
+            ? {
+                enabled: Boolean(data.enabled),
+                text_reward_paise: Number(data.text_reward_paise || 0),
+                image_reward_paise: Number(data.image_reward_paise || 0),
+                video_reward_paise: Number(data.video_reward_paise || 0),
+              }
+            : null
+        );
+      } catch (error) {
+        console.error("Failed to load review reward settings:", error);
+        if (mounted) {
+          setReviewRewardSettings(null);
+        }
+      } finally {
+        if (mounted) {
+          setReviewRewardLoading(false);
+        }
+      }
+    }
+
+    loadReviewRewardSettings();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const maximumReviewRewardPaise =
+    reviewRewardSettings
+      ? Math.max(
+          reviewRewardSettings.text_reward_paise,
+          reviewRewardSettings.image_reward_paise,
+          reviewRewardSettings.video_reward_paise
+        )
+      : 0;
+
+  const reviewRewardHint = reviewRewardLoading
+    ? "Loading review rewards..."
+    : !reviewRewardSettings?.enabled
+      ? "Review rewards currently unavailable"
+      : maximumReviewRewardPaise > 0
+        ? `Earn up to ${new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+          }).format(maximumReviewRewardPaise / 100)} per review`
+        : "Earn wallet rewards on approved reviews";
+
 
   useEffect(() => {
 
@@ -901,7 +986,7 @@ export default function AccountDashboard() {
                   text-[#C8A44D]
                 "
               >
-                Earn up to ₹20 per review
+                {reviewRewardHint}
               </p>
 
             </Link>

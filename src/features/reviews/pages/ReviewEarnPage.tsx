@@ -22,6 +22,13 @@ import WriteReviewDialog
   from "../components/WriteReviewDialog";
 
 
+type ReviewRewardSettings = {
+  enabled: boolean;
+  text_reward_paise: number;
+  image_reward_paise: number;
+  video_reward_paise: number;
+};
+
 type ReviewEarnItem = {
   orderId: string;
   orderNumber: string | null;
@@ -55,6 +62,9 @@ export default function ReviewEarnPage() {
   const [loading, setLoading] =
     useState(true);
 
+  const [rewardSettings, setRewardSettings] =
+    useState<ReviewRewardSettings | null>(null);
+
   const [error, setError] =
     useState<string | null>(null);
 
@@ -87,6 +97,32 @@ export default function ReviewEarnPage() {
           : []
       );
 
+      // Read the same settings used by the admin approval
+      // function. Reward values are stored in paise.
+      const {
+        data: settingsData,
+        error: settingsError,
+      } = await supabase.rpc(
+        "customer_get_review_wallet_reward_settings"
+      );
+
+      if (settingsError) {
+        console.error(
+          "Review reward settings load error:",
+          settingsError
+        );
+        setRewardSettings(null);
+      } else if (settingsData) {
+        setRewardSettings({
+          enabled: Boolean(settingsData.enabled),
+          text_reward_paise: Number(settingsData.text_reward_paise ?? 0),
+          image_reward_paise: Number(settingsData.image_reward_paise ?? 0),
+          video_reward_paise: Number(settingsData.video_reward_paise ?? 0),
+        });
+      } else {
+        setRewardSettings(null);
+      }
+
     } catch (loadError) {
 
       console.error(
@@ -111,6 +147,34 @@ export default function ReviewEarnPage() {
     loadItems();
   }, []);
 
+
+  function formatRewardAmount(amountPaise: number) {
+    return `₹${(Number(amountPaise || 0) / 100).toLocaleString(
+      "en-IN",
+      {
+        maximumFractionDigits: 2,
+      }
+    )}`;
+  }
+
+  const rewardCards = [
+    {
+      amount: rewardSettings?.text_reward_paise ?? 0,
+      label: "Text review",
+    },
+    {
+      amount: rewardSettings?.image_reward_paise ?? 0,
+      label: "Photo review",
+    },
+    {
+      amount: rewardSettings?.video_reward_paise ?? 0,
+      label: "Video review",
+    },
+  ];
+
+  const maximumRewardPaise = Math.max(
+    ...rewardCards.map((item) => Number(item.amount || 0))
+  );
 
   function handleReviewNow(
     item: ReviewEarnItem
@@ -277,11 +341,7 @@ export default function ReviewEarnPage() {
             "
           >
 
-            {[
-              ["₹5", "Text review"],
-              ["₹10", "Photo review"],
-              ["₹20", "Video review"],
-            ].map(([amount, label]) => (
+            {rewardCards.map(({ amount, label }) => (
               <div
                 key={label}
                 className="
@@ -302,7 +362,9 @@ export default function ReviewEarnPage() {
                     sm:text-lg
                   "
                 >
-                  {amount}
+                  {rewardSettings?.enabled
+                    ? formatRewardAmount(amount)
+                    : "Unavailable"}
                 </p>
                 <p
                   className="
@@ -618,7 +680,9 @@ export default function ReviewEarnPage() {
                           size={11}
                           fill="currentColor"
                         />
-                        Earn up to ₹20
+                        {rewardSettings?.enabled
+                          ? `Earn up to ${formatRewardAmount(maximumRewardPaise)}`
+                          : "Review rewards unavailable"}
                       </div>
 
                     </div>
