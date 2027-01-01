@@ -171,15 +171,7 @@ export default function MobileNavigation({
    * =========================================================
    */
 
-  function handleLogoutClick() {
-
-    if (isLoggingOut) {
-      return;
-    }
-
-    setShowLogoutConfirmation(true);
-
-  }
+  
 
 
   async function handleConfirmedLogout() {
@@ -372,35 +364,6 @@ export default function MobileNavigation({
                   LOGOUT
               ================================================== */}
 
-              <button
-                type="button"
-
-                onClick={
-                  handleLogoutClick
-                }
-
-                className="
-                  w-full
-                  rounded-xl
-                  border
-                  border-black
-                  py-3
-                  text-sm
-                  font-medium
-                  text-black
-
-                  transition
-
-                  hover:bg-black
-                  hover:text-white
-
-                  disabled:cursor-not-allowed
-                "
-              >
-
-                Logout
-
-              </button>
 
             </div>
 
