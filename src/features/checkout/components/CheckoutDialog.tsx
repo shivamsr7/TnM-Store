@@ -5105,9 +5105,8 @@ playEarnWalletAmountPaise:
     payment: any
   ) {
 
-    if (processingPayment) {
-      return;
-    }
+     // PaymentStep already locks checkout when Razorpay succeeds.
+  // Do not return based on processingPayment here.
 
 
     setPaymentRecoveryError(
